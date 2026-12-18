@@ -60,11 +60,21 @@ def _check_shell():
 
 
 def _check_tray():
+    from . import platform_backend
+
+    if not platform_backend.display_available():
+        return False, "مفيش شاشة متاحة في الجلسة دي، فمفيش شريط نظام"
     try:
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen" if platform_backend.name() == "linux" and not os.environ.get("DISPLAY") else "")
         from PyQt5.QtWidgets import QApplication, QSystemTrayIcon
     except Exception as exc:
         return False, f"PyQt5 مش متاح: {exc}"
-    app = QApplication.instance() or QApplication([])
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as exc:
+        return False, f"مش قادر أفتح واجهة: {type(exc).__name__}: {exc}"
     if not QSystemTrayIcon.isSystemTrayAvailable():
         return False, "مفيش شريط نظام متاح في الجلسة دي"
     return True, "شريط النظام متاح"
