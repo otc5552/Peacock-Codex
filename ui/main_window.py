@@ -85,19 +85,37 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("جاهز")
 
+        provider_line, model_line = self._active_model_line()
         self.chat_area.add_message(
             "Peacock Codex v1",
             (
-                "<b>مرحباً بك في Peacock Codex v1.</b><br><br>"
+                "<b>\u2067مرحباً بك في \u2066Peacock Codex v1.\u2069\u2069</b><br><br>"
                 "اكتب طلبك وسأتعامل معه كنظام عمل متكامل: محادثة، كتابة كود، بناء مشروع، "
                 "أو تجهيز ملف للتعديل داخل محرر الأكواد.<br><br>"
-                "<b>النماذج:</b> Qwen و DeepSeek عبر Ollama<br>"
+                f"<b>المزود:</b> {provider_line}<br>"
+                f"<b>الموديل:</b><br>\u2066{model_line}\u2069<br>"
                 "<b>الأدوات:</b> ذاكرة محادثات، حفظ مشاريع، محرر كود، تشغيل سريع"
             ),
             is_user=False,
         )
         self.memory.ensure_session(self.session_id, "محادثة جديدة")
         self.refresh_sessions()
+
+    def _active_model_line(self):
+        """اسم المزود والموديل الشغال فعلاً، بدل سطر ثابت بيفضل غلط."""
+        try:
+            from core.providers import chat_providers
+
+            active = chat_providers.get_active() or {}
+            provider_id = str(active.get("provider") or "").strip()
+            model_id = str(active.get("model") or "").strip()
+            specs = chat_providers.provider_specs()
+            provider_name = (specs.get(provider_id) or {}).get("name") or provider_id or "مفيش مزود متظبط"
+            if not model_id:
+                model_id = "مفيش موديل متختار"
+            return provider_name, model_id
+        except Exception:
+            return "مفيش مزود متظبط", "مفيش موديل متختار"
 
     def _build_top_bar(self):
         top_bar = QFrame()
@@ -118,7 +136,8 @@ class MainWindow(QMainWindow):
         title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY}; border: none;")
         top_layout.addWidget(title)
 
-        self.status_label = QLabel("جاهز | Qwen + DeepSeek")
+        provider_name, _ = self._active_model_line()
+        self.status_label = QLabel(f"جاهز | {provider_name}")
         self.status_label.setStyleSheet(f"""
             color: {Theme.TEXT_SECONDARY};
             background: {Theme.BG_CANVAS};
