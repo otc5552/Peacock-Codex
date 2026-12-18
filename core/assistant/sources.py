@@ -6,6 +6,7 @@
 """
 import email
 import imaplib
+from email.header import decode_header, make_header
 import os
 import re
 from datetime import datetime, timezone
@@ -14,6 +15,14 @@ from pathlib import Path
 from . import store
 
 VEVENT = re.compile(r"BEGIN:VEVENT(.*?)END:VEVENT", re.S)
+
+
+def decode_mime_header(value):
+    """يفك ترميز عناوين الإيميل اللي بتيجي مشفرة زي =?UTF-8?B?...?="""
+    try:
+        return str(make_header(decode_header(str(value or ""))))
+    except Exception:
+        return str(value or "")
 
 
 # ── الإيميل ──────────────────────────────────────────────────────────────────
@@ -28,7 +37,34 @@ class EmailSource:
     def configured(self):
         return bool(self.host and self.user and self.password)
 
-    def fetch_recent(self, limit=10):
+    def count(self):
+        """عدد الرسائل في الصندوق — يساعد نتأكد إننا قارئين الحساب الصح."""
+        if not self.configured():
+            raise ValueError("إعدادات الإيميل ناقصة.")
+        client = imaplib.IMAP4_SSL(self.host, self.port)
+        try:
+            client.login(self.user, self.password)
+            client.select(self.mailbox, readonly=True)
+            status, data = client.search(None, "ALL")
+            if status != "OK":
+                return 0
+            return len(data[0].split())
+        finally:
+            try:
+                client.logout()
+            except Exception:
+                pass
+
+    def newest(self, limit=5, since=None, mailbox=None):
+        """آخر الرسائل مرتبة بالتاريخ، مع إمكانية تحديد صندوق أو تاريخ بداية."""
+        return self.fetch_recent(limit=limit, since=since, mailbox=mailbox)
+
+    def newest_date(self, mailbox=None):
+        """تاريخ أحدث رسالة في الصندوق — بيتأكد إننا بنقرا حساب حيّ."""
+        messages = self.fetch_recent(limit=1, mailbox=mailbox)
+        return messages[0]["date"] if messages else ""
+
+    def fetch_recent(self, limit=10, since=None, mailbox=None):
         """آخر الرسائل: المرسل والموضوع والتاريخ وأول سطر."""
         if not self.configured():
             raise ValueError("إعدادات الإيميل ناقصة (المضيف أو المستخدم أو كلمة السر).")
@@ -36,8 +72,8 @@ class EmailSource:
         client = imaplib.IMAP4_SSL(self.host, self.port)
         try:
             client.login(self.user, self.password)
-            client.select(self.mailbox, readonly=True)
-            status, data = client.search(None, "ALL")
+            client.select(mailbox or self.mailbox, readonly=True)
+            status, data = client.search(None, f"SINCE {since}" if since else "ALL")
             if status != "OK":
                 return messages
             ids = data[0].split()[-int(limit):]
@@ -56,9 +92,9 @@ class EmailSource:
                 else:
                     body = (parsed.get_payload(decode=True) or b"").decode("utf-8", "replace")
                 messages.append({
-                    "from": parsed.get("From", ""),
-                    "subject": parsed.get("Subject", ""),
-                    "date": parsed.get("Date", ""),
+                    "from": decode_mime_header(parsed.get("From", "")),
+                    "subject": decode_mime_header(parsed.get("Subject", "")),
+                    "date": decode_mime_header(parsed.get("Date", "")),
                     "snippet": " ".join(body.split())[:200],
                 })
         finally:
@@ -146,3 +182,170 @@ def load_settings():
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
+
+
+# ── الإعداد من التطبيق ──────────────────────────────────────────────────────
+SECRETS_FILE = "secrets.json"
+
+# مضيفات IMAP الشائعة، عشان الإعداد يبقى سهل
+IMAP_HOSTS = {
+    "gmail.com": ("imap.gmail.com", 993),
+    "googlemail.com": ("imap.gmail.com", 993),
+    "outlook.com": ("outlook.office365.com", 993),
+    "hotmail.com": ("outlook.office365.com", 993),
+    "live.com": ("outlook.office365.com", 993),
+    "yahoo.com": ("imap.mail.yahoo.com", 993),
+    "icloud.com": ("imap.mail.me.com", 993),
+}
+
+
+def guess_imap_host(email_address):
+    """يخمّن مضيف IMAP من دومين الإيميل. بيرجع None لو مش معروف."""
+    domain = str(email_address or "").split("@")[-1].lower().strip()
+    return IMAP_HOSTS.get(domain)
+
+
+def secrets_path():
+    return store.home() / SECRETS_FILE
+
+
+def _write_secrets(data):
+    import json
+    import os
+
+    path = secrets_path()
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+    return str(path)
+
+
+def _read_secrets():
+    import json
+
+    path = secrets_path()
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def configure_email(address, app_password=None, host=None, port=None):
+    """يحفظ إعدادات الإيميل محليًا. كلمة السر بتتخزن في ملف مقفول، مش في sources.json."""
+    address = str(address or "").strip()
+    if not address or "@" not in address:
+        raise ValueError("محتاج عنوان إيميل صحيح.")
+    guessed = guess_imap_host(address)
+    host = host or (guessed[0] if guessed else "")
+    port = int(port or (guessed[1] if guessed else 993))
+    if not host:
+        raise ValueError("مش عارف مضيف IMAP للدومين ده، محتاج المضيف والمنفذ.")
+
+    settings = load_settings()
+    settings.update({
+        "imap_host": host,
+        "imap_port": port,
+        "imap_user": address,
+        "email_configured": True,
+    })
+    save_settings(settings)
+
+    if app_password:
+        secrets = _read_secrets()
+        secrets["email_password"] = app_password
+        _write_secrets(secrets)
+    return {"host": host, "port": port, "user": address}
+
+
+def configure_calendar(ics_path=None, ics_url=None, caldav_url=None,
+                       username=None, password=None):
+    """يحفظ مصدر التقويم: ملف ICS، أو رابط ICS، أو CalDAV ببياناته."""
+    settings = load_settings()
+    if ics_path:
+        settings["calendar"] = {"kind": "ics_file", "path": ics_path}
+    elif ics_url:
+        settings["calendar"] = {"kind": "ics_url", "url": ics_url}
+    elif caldav_url:
+        settings["calendar"] = {"kind": "caldav", "url": caldav_url, "username": username or ""}
+        if password:
+            secrets = _read_secrets()
+            secrets["caldav_password"] = password
+            _write_secrets(secrets)
+    else:
+        raise ValueError("محتاج مسار ICS أو رابط ICS أو رابط CalDAV.")
+    save_settings(settings)
+    return settings["calendar"]
+
+
+def email_source():
+    """يبني قارئ الإيميل من الإعدادات المحفوظة."""
+    settings = load_settings()
+    host = settings.get("imap_host")
+    user = settings.get("imap_user")
+    if not host or not user:
+        return None
+    password = _read_secrets().get("email_password") or os.environ.get("PEACOCK_EMAIL_PASSWORD", "")
+    return EmailSource(host, user, password=password, port=settings.get("imap_port", 993))
+
+
+def calendar_source():
+    """يبني قارئ التقويم من الإعدادات المحفوظة."""
+    settings = load_settings()
+    config = settings.get("calendar") or {}
+    kind = config.get("kind")
+    if kind == "ics_file":
+        return CalendarSource(path=config.get("path"))
+    if kind == "ics_url":
+        return CalendarSource(url=config.get("url"))
+    if kind == "caldav":
+        return CalDAVSource(url=config.get("url"), username=config.get("username", ""),
+                            password=_read_secrets().get("caldav_password", ""))
+    return None
+
+
+class CalDAVSource(CalendarSource):
+    """قراءة تقويم CalDAV ببيانات الدخول، وبيعيد استخدام قراءة ICS."""
+
+    def __init__(self, url, username="", password=""):
+        super().__init__(url=url)
+        self.username = username
+        self.password = password
+
+    def _read(self):
+        import base64
+        import urllib.request
+
+        request = urllib.request.Request(self.url, method="GET")
+        if self.username:
+            token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+            request.add_header("Authorization", f"Basic {token}")
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode("utf-8", "replace")
+
+
+def status():
+    """حالة المصادر: إيه المتظبط وإيه الناقص."""
+    settings = load_settings()
+    secrets = _read_secrets()
+    calendar = settings.get("calendar") or {}
+    return {
+        "email": {
+            "configured": bool(settings.get("imap_user") and secrets.get("email_password")),
+            "address": settings.get("imap_user") or "",
+            "host": settings.get("imap_host") or "",
+            "needs": [name for name, value in (
+                ("عنوان الإيميل", settings.get("imap_user")),
+                ("مضيف IMAP", settings.get("imap_host")),
+                ("كلمة السر التطبيقية", secrets.get("email_password")),
+            ) if not value],
+        },
+        "calendar": {
+            "configured": bool(calendar.get("kind")),
+            "kind": calendar.get("kind") or "",
+            "needs": [] if calendar.get("kind") else ["رابط ICS أو CalDAV أو مسار ملف ICS"],
+        },
+    }

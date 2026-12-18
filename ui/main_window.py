@@ -276,11 +276,30 @@ class MainWindow(QMainWindow):
         hide_action = menu.addAction("اخفي في شريط النظام")
         hide_action.triggered.connect(self.hide)
         menu.addSeparator()
+        check_action = menu.addAction("فحص الأتمتة على الجهاز")
+        check_action.triggered.connect(self._run_selfcheck)
+        menu.addSeparator()
         quit_action = menu.addAction("خروج")
         quit_action.triggered.connect(self._quit_app)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
+
+    def _run_selfcheck(self):
+        """يفحص الشاشة والماوس والكيبورد والنوافذ وPowerShell وشريط النظام ويوري النتيجة."""
+        from PyQt5.QtWidgets import QMessageBox
+
+        from core.automation import selfcheck
+
+        results = selfcheck.run()
+        lines = selfcheck.report_lines(results)
+        passed = sum(1 for item in results if item["ok"])
+        box = QMessageBox(self)
+        box.setWindowTitle("فحص الأتمتة")
+        box.setIcon(QMessageBox.Information if passed == len(results) else QMessageBox.Warning)
+        box.setText(f"{passed}/{len(results)} شغال على الجهاز ده")
+        box.setDetailedText("\n".join(lines))
+        box.exec_()
 
     def _on_tray_activated(self, reason):
         from PyQt5.QtWidgets import QSystemTrayIcon

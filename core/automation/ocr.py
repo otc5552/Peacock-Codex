@@ -1,0 +1,109 @@
+"""
+قراءة النص من الشاشة (OCR) — من غير إنترنت.
+
+الباك إندات بالترتيب:
+1. RapidOCR (onnxruntime) — بيشتغل أوفلاين على ويندوز ولينكس، وموديلاته بتيجي مع الباكدج.
+2. Tesseract لو متسطّب (pytesseract).
+3. ويندوز OCR الأصلي (Windows.Media.Ocr) لو winsdk متاح.
+لو مفيش حاجة متاحة، بيرجع رسالة واضحة بدل ما يفضى بصمت.
+"""
+import os
+
+BACKENDS = ("rapidocr", "tesseract", "windows")
+
+
+def available():
+    """أي باك إندات OCR موجودة فعلاً على الجهاز."""
+    found = []
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+
+        found.append("rapidocr")
+    except Exception:
+        pass
+    try:
+        import pytesseract  # noqa: F401
+
+        found.append("tesseract")
+    except Exception:
+        pass
+    if os.name == "nt":
+        try:
+            import winsdk  # noqa: F401
+
+            found.append("windows")
+        except Exception:
+            pass
+    return found
+
+
+def _rapidocr(path):
+    from rapidocr_onnxruntime import RapidOCR
+
+    engine = RapidOCR()
+    result, _ = engine(path)
+    if not result:
+        return ""
+    return "\n".join(str(line[1]) for line in result)
+
+
+def _tesseract(path):
+    import pytesseract
+    from PIL import Image
+
+    return pytesseract.image_to_string(Image.open(path), lang="ara+eng")
+
+
+def _windows(path):
+    import asyncio
+
+    from winsdk.windows.graphics.imaging import BitmapDecoder, SoftwareBitmap
+    from winsdk.windows.media.ocr import OcrEngine
+    from winsdk.windows.storage import StorageFile
+
+    async def run():
+        file = await StorageFile.get_file_from_path_async(os.path.abspath(path))
+        stream = await file.open_async(0)
+        decoder = await BitmapDecoder.create_async(stream)
+        bitmap = await decoder.get_software_bitmap_async()
+        engine = OcrEngine.try_create_from_user_profile_languages()
+        if engine is None:
+            return ""
+        result = await engine.recognize_async(bitmap)
+        return "\n".join(line.text for line in result.lines)
+
+    return asyncio.run(run())
+
+
+def read_text(path, backend=None):
+    """يرجع dict فيه النص والباك إند اللي اشتغل، أو سبب الفشل."""
+    if not path or not os.path.isfile(str(path)):
+        return {"ok": False, "text": "", "backend": "", "error": "مفيش صورة أقراها."}
+    order = [backend] if backend else list(available())
+    if not order:
+        return {"ok": False, "text": "", "backend": "",
+                "error": "مفيش OCR متاح. سطّب rapidocr-onnxruntime عشان يشتغل أوفلاين."}
+    errors = []
+    for name in order:
+        try:
+            if name == "rapidocr":
+                text = _rapidocr(str(path))
+            elif name == "tesseract":
+                text = _tesseract(str(path))
+            elif name == "windows":
+                text = _windows(str(path))
+            else:
+                continue
+            return {"ok": True, "text": text.strip(), "backend": name, "error": ""}
+        except Exception as exc:
+            errors.append(f"{name}: {type(exc).__name__}: {exc}")
+    return {"ok": False, "text": "", "backend": "", "error": " | ".join(errors)}
+
+
+def summary(path, max_chars=1500):
+    """نص مختصر للتحط في سياق الموديل."""
+    result = read_text(path)
+    if not result["ok"]:
+        return f"(OCR مش متاح: {result['error'][:200]})"
+    text = result["text"][:max_chars]
+    return f"النص اللي على الشاشة (OCR بـ {result['backend']}):\n{text}" if text else "(الشاشة مفيهاش نص مقروء)"

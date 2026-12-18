@@ -80,8 +80,9 @@ class TestShell(unittest.TestCase):
 
 
 class TestScreen(unittest.TestCase):
-    def test_screenshot_needs_a_display(self):
-        if os.environ.get("DISPLAY"):
+    def test_screenshot_matches_the_platform(self):
+        """ويندوز وماك عندهم شاشة دايماً؛ لينكس من غير DISPLAY لازم يرفض بوضوح."""
+        if sys.platform.startswith(("win", "darwin")) or os.environ.get("DISPLAY"):
             shot = screen.screenshot()
             self.assertTrue(os.path.isfile(shot["path"]))
         else:

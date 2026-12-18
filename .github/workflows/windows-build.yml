@@ -1,0 +1,54 @@
+name: Build Windows app
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r packaging/requirements-build.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests
+
+      - name: Build with PyInstaller
+        run: pyinstaller packaging/peacock_codex.spec --noconfirm --clean
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path dist/PeacockCodex -DestinationPath dist/PeacockCodex-win64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeacockCodex-win64
+          path: dist/PeacockCodex-win64.zip
+
+      - name: Publish release asset
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-windows
+          name: Peacock Codex v1 (Windows)
+          body: |
+            One-folder Windows build: Peacock Codex v1 with the coding agent, computer
+            automation, offline OCR and the personal assistant. Unzip and run PeacockCodex.exe.
+          files: dist/PeacockCodex-win64.zip
+          fail_on_unmatched_files: true
+          make_latest: true
