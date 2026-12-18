@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,17 +17,29 @@ from backend.search_api import router as search_router
 app = FastAPI()
 
 
+# Only the local dev frontends may call this API. Set
+# PEACOCK_ALLOWED_ORIGINS="https://a.example,https://b.example" to widen it.
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "PEACOCK_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
 
     CORSMiddleware,
 
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
 
     allow_credentials=True,
 
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
 
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
