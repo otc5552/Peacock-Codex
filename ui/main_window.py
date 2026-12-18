@@ -8,6 +8,7 @@ from PyQt5.QtGui import QFont, QIcon
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStatusBar, QTabWidget, QVBoxLayout, QWidget
 
 from core.ai_worker import MultiModelWorker
+from core.providers import chat_providers
 from core.memory.memory import Memory
 from core.tools import Tools
 from ui.chat_area import ChatArea
@@ -209,8 +210,19 @@ class MainWindow(QMainWindow):
         self.tab_widget.addTab(self.file_tools_tab, "الملفات")
 
         self.model_providers_tab = ModelProvidersTab()
+        self.model_providers_tab.provider_changed.connect(self.on_provider_changed)
         self.tab_widget.addTab(self.model_providers_tab, "النماذج")
+        self._show_active_provider()
         return self.tab_widget
+
+    def _show_active_provider(self):
+        active = chat_providers.get_active()
+        provider = active.get("provider") or "ollama"
+        model = active.get("model")
+        self.status_label.setText(f"جاهز | {provider} · {model}" if model else f"جاهز | {provider}")
+
+    def on_provider_changed(self, label):
+        self.status_label.setText(f"جاهز | {label}")
 
     def send_message(self, text):
         if self.input_box.is_processing:
