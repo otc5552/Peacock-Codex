@@ -14,7 +14,18 @@ import sys
 import time
 from pathlib import Path
 
-WORKSPACE = Path(os.environ.get("PEACOCK_WORKSPACE") or (Path.home() / "PeacockAI Workspace")).expanduser()
+def _default_workspace():
+    """مجلد العمل الافتراضي. لو المستخدم عنده مجلد النسخة القديمة بنستخدمه
+    عشان ملفاته ماتضيعش بعد تغيير الاسم."""
+    home = Path.home()
+    new = home / "Peacock Codex Workspace"
+    old = home / "Peacock Codex Workspace"
+    if not new.exists() and old.exists():
+        return old
+    return new
+
+
+WORKSPACE = Path(os.environ.get("PEACOCK_WORKSPACE") or _default_workspace()).expanduser()
 
 MAX_READ_CHARS = 20000
 MAX_TOOL_OUTPUT = 4000
@@ -84,7 +95,7 @@ def create_pptx(path: str, title: str, slides=None) -> str:
     cover = presentation.slides.add_slide(presentation.slide_layouts[0])
     cover.shapes.title.text = str(title or "عرض")
     if len(cover.placeholders) > 1:
-        cover.placeholders[1].text = "PeacockAI Studio"
+        cover.placeholders[1].text = "Peacock Codex v1"
 
     for slide_data in _as_list(slides):
         if not isinstance(slide_data, dict):
@@ -306,6 +317,21 @@ def build_project(request: str, name: str = "", max_rounds: int = 4) -> str:
     return "\n".join(lines)
 
 
+def translate_text(text: str, target: str = "ar") -> str:
+    """يترجم نص لأي لغة مدعومة عن طريق مزود المحادثة المتوصل."""
+    from core.i18n.translation import translate
+
+    provider = AGENT_CONTEXT.get("provider")
+    if provider is None:
+        return "مفيش مزود متاح للترجمة."
+    try:
+        result = translate(text, target=target, provider=provider,
+                           model=AGENT_CONTEXT.get("model"))
+    except ValueError as exc:
+        return f"الترجمة فشلت: {exc}"
+    return f"ترجمة ({target}):\n{result}"
+
+
 # ── تعريف الأدوات للموديل ────────────────────────────────────────────────────
 TOOLS = [
     {
@@ -473,6 +499,21 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "translate_text",
+            "description": "ترجمة نص بين العربي والإنجليزي وأي لغة مدعومة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "target": {"type": "string", "description": "كود اللغة: ar, en, fr, de, es, tr"},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "web_search",
             "description": "بحث في الويب وإرجاع أهم النتائج والروابط.",
             "parameters": {
@@ -505,6 +546,7 @@ HANDLERS = {
     "web_search": web_search,
     "build_and_test": build_and_test,
     "build_project": build_project,
+    "translate_text": translate_text,
 }
 
 

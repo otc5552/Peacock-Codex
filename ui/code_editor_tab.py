@@ -134,7 +134,7 @@ class CodeEditorTab(QWidget):
     def set_code(self, code):
         """تحميل الكود من الشات"""
         self.editor.setPlainText(code)
-        self.file_label.setText("كود من PeacockAI")
+        self.file_label.setText("كود من Peacock Codex")
     
     def open_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "فتح ملف", "", "Python (*.py);;HTML (*.html);;جميع الملفات (*)")

@@ -1,4 +1,6 @@
-# PeacockAI Studio
+# Peacock Codex v1
+
+**الإصدار:** 1.0.0 — تطبيق واحد فيه كل أدوات الذكاء الاصطناعي اللي كانت متفرقة في ريبوهات المستخدم.
 
 تطبيق سطح مكتب بـ PyQt5 مع باك إند FastAPI، وواجهة ويب في `frontend/`.
 
@@ -13,6 +15,20 @@ uvicorn backend.app:app --reload --port 8000
 # تطبيق سطح المكتب
 python main.py
 ```
+
+## أدوات الذكاء الاصطناعي جوه التطبيق
+
+| الأداة | المكان | مصدرها |
+| --- | --- | --- |
+| وكيل ينفّذ المهام بالأدوات (tool calling) | `core/agent/loop.py` | كود جديد |
+| حلقة تصحيح: يكتب، يشغّل، يقرا الخطأ، يصلح | `core/agent/coding.py` | كود جديد |
+| بناء مشروع كامل بالاختبارات | `core/agent/project.py` | كود جديد |
+| قرار التوجيه: نية الطلب → إزاي يتنفّذ | `core/decision/` | من ريبو AI-Agent-System |
+| ذاكرة قصيرة وطويلة المدى | `core/decision/short_term.py`, `long_term.py` | من ريبو AI-Agent-System |
+| ترجمة بين اللغات | `core/i18n/translation.py` | من `translation_layer.py` في peacockAI_Studio |
+| تحليل وشرح وإصلاح وكتابة كود | `core/ai/` | من أرشيف المشروع |
+| مزودو النماذج: NVIDIA و OpenRouter و OpenCode | `core/providers/` | كود جديد |
+| RAG وسياق ومحادثة متعددة الوكلاء | `core/rag_real/`, `core/context/`, `core/multi_agent/` | من أرشيف المشروع |
 
 ## الهيكل
 

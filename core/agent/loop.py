@@ -7,10 +7,11 @@
 import json
 
 from core.agent import tools as agent_tools
+from core.decision import Intent, ShortTermMemory, route
 
 MAX_STEPS = 12
 
-SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق PeacockAI Studio.
+SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق Peacock Codex v1.
 مهمتك تنفّذ طلب المستخدم بالكامل باستخدام الأدوات المتاحة، مش تشرح إزاي يعمله.
 
 قواعد:
@@ -27,6 +28,10 @@ SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق PeacockAI Stud
 """
 
 
+# النوايا اللي بتتنفّذ من غير أدوات خالص: كلام عادي أو تسجيل معلومة.
+CHAT_ONLY = {Intent.CHAT, Intent.MEMORY}
+
+
 class AgentLoop:
     def __init__(self, provider, model, confirm=None, on_event=None, max_steps=MAX_STEPS):
         self.provider = provider
@@ -34,8 +39,21 @@ class AgentLoop:
         self.confirm = confirm or (lambda name, args: False)
         self.on_event = on_event or (lambda event: None)
         self.max_steps = max_steps
+        self.memory = ShortTermMemory(max_turns=20)
 
     def run(self, task):
+        intent, decision = route(str(task))
+        self._emit([], "route",
+                   f"النية: {intent.value} — طريقة التنفيذ: {decision.mode} "
+                   f"(ثقة {decision.confidence:.0%})")
+
+        # كلام عادي: رد مباشر من غير ما نحمّل الموديل تعريفات الأدوات كلها.
+        if intent in CHAT_ONLY and decision.mode == "llm":
+            reply = self._plain_reply(str(task))
+            self.memory.add("user", str(task))
+            self.memory.add("assistant", reply)
+            return {"ok": True, "final": reply, "steps": [], "artifacts": [], "route": decision.mode}
+
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": str(task)},
@@ -113,6 +131,23 @@ class AgentLoop:
         message = f"وقفت بعد {self.max_steps} لفة من غير ما المهمة تخلص."
         self._emit(steps, "limit", message)
         return {"ok": False, "final": message, "steps": steps, "artifacts": artifacts}
+
+    def _plain_reply(self, task):
+        """رد مباشر من غير أدوات، للمحادثة العادية."""
+        self._emit([], "step", "رد مباشر من غير أدوات")
+        response = self.provider.chat_with_tools(
+            [{"role": "system", "content": SYSTEM_PROMPT},
+             {"role": "user", "content": task}],
+            [],
+            self.model,
+        )
+        if not response.get("ok"):
+            message = f"الموديل رجع خطأ: {response.get('error')}"
+            self._emit([], "error", message)
+            return message
+        text = ((response.get("message") or {}).get("content") or "").strip()
+        self._emit([], "final", text or "(مفيش رد)")
+        return text
 
     def _emit(self, steps, kind, text):
         entry = {"kind": kind, "text": str(text)}

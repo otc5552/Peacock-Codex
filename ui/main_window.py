@@ -24,7 +24,7 @@ from ui.styles import Theme
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("PeacockAI Studio")
+        self.setWindowTitle("Peacock Codex v1")
         self.setMinimumSize(1100, 720)
         self.resize(1380, 860)
         self.setStyleSheet(Theme.get_stylesheet())
@@ -86,9 +86,9 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage("جاهز")
 
         self.chat_area.add_message(
-            "PeacockAI Studio",
+            "Peacock Codex v1",
             (
-                "<b>مرحباً بك في PeacockAI Studio.</b><br><br>"
+                "<b>مرحباً بك في Peacock Codex v1.</b><br><br>"
                 "اكتب طلبك وسأتعامل معه كنظام عمل متكامل: محادثة، كتابة كود، بناء مشروع، "
                 "أو تجهيز ملف للتعديل داخل محرر الأكواد.<br><br>"
                 "<b>النماذج:</b> Qwen و DeepSeek عبر Ollama<br>"
@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         top_layout.setContentsMargins(24, 0, 24, 0)
         top_layout.setSpacing(12)
 
-        title = QLabel("PeacockAI Studio")
+        title = QLabel("Peacock Codex v1")
         title.setFont(QFont("Segoe UI", 15, QFont.Bold))
         title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY}; border: none;")
         top_layout.addWidget(title)
@@ -267,7 +267,7 @@ class MainWindow(QMainWindow):
             self.last_code = content
             path = Tools.save_project(content, "project")
             self.chat_area.add_message(
-                "PeacockAI Studio",
+                "Peacock Codex v1",
                 (
                     "<b>تم بناء المشروع وحفظه.</b><br><br>"
                     f"<b>المسار:</b> <code>{path}</code><br><br>"
@@ -280,7 +280,7 @@ class MainWindow(QMainWindow):
         elif response_type == "error":
             self.chat_area.add_message("خطأ", content, is_user=False)
         else:
-            self.chat_area.add_message("PeacockAI Studio", content, is_user=False)
+            self.chat_area.add_message("Peacock Codex v1", content, is_user=False)
 
         self.memory.save_message(self.session_id, "assistant", content[:1000])
         self.refresh_sessions()
@@ -293,7 +293,7 @@ class MainWindow(QMainWindow):
             result = Tools.extract(path)
             if result.get("success"):
                 self.chat_area.add_message(
-                    "PeacockAI Studio",
+                    "Peacock Codex v1",
                     f"تم فك ضغط الملف: <code>{result.get('path')}</code>",
                     is_user=False,
                 )
@@ -310,7 +310,7 @@ class MainWindow(QMainWindow):
         name = os.path.basename(path)
         preview = html.escape(content[:1200] + ("..." if len(content) > 1200 else ""))
         self.chat_area.add_message(
-            "PeacockAI Studio",
+            "Peacock Codex v1",
             f"تم رفع وقراءة الملف <b>{name}</b>.<br><br><code>{preview}</code>",
             is_user=False,
         )
@@ -322,13 +322,13 @@ class MainWindow(QMainWindow):
             try:
                 os.startfile("microsoft.windows.camera:")
                 self.chat_area.add_message(
-                    "PeacockAI Studio",
+                    "Peacock Codex v1",
                     "تم فتح تطبيق الكاميرا. بعد التقاط الصورة ارفعها من زر + ليقرأها التطبيق.",
                     is_user=False,
                 )
             except Exception as exc:
                 self.chat_area.add_message(
-                    "PeacockAI Studio",
+                    "Peacock Codex v1",
                     f"تعذر فتح الكاميرا تلقائياً: {exc}",
                     is_user=False,
                 )
@@ -359,7 +359,7 @@ class MainWindow(QMainWindow):
         self.memory.ensure_session(self.session_id, "محادثة جديدة")
         self.chat_area.remove_all_messages()
         self.chat_area.add_message(
-            "PeacockAI Studio",
+            "Peacock Codex v1",
             "محادثة جديدة جاهزة. اكتب طلبك وسأبدأ من هنا.",
             is_user=False,
         )
@@ -374,11 +374,11 @@ class MainWindow(QMainWindow):
         if history:
             for msg in history[-20:]:
                 is_user = msg["role"] == "user"
-                sender = "أنت" if is_user else "PeacockAI Studio"
+                sender = "أنت" if is_user else "Peacock Codex v1"
                 self.chat_area.add_message(sender, msg["content"], is_user=is_user)
         else:
             self.chat_area.add_message(
-                "PeacockAI Studio",
+                "Peacock Codex v1",
                 "لا توجد رسائل محفوظة لهذه المحادثة بعد.",
                 is_user=False,
             )

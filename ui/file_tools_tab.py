@@ -94,7 +94,7 @@ class FileToolsTab(QWidget):
         layout.addWidget(self.output)
 
     def create_document(self, kind):
-        title = self.title_input.text().strip() or "PeacockAI Document"
+        title = self.title_input.text().strip() or "Peacock Codex Document"
         content = self.content_edit.toPlainText()
         result = Tools.create_document(kind, title, content)
         self._show_result(result)

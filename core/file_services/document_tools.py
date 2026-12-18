@@ -43,7 +43,7 @@ class FileToolkit:
         output.parent.mkdir(parents=True, exist_ok=True)
 
         doc = Document()
-        doc.add_heading(title or "PeacockAI Document", level=1)
+        doc.add_heading(title or "Peacock Codex Document", level=1)
         for paragraph in cls._paragraphs(content):
             doc.add_paragraph(paragraph)
         doc.save(output)
@@ -62,8 +62,8 @@ class FileToolkit:
 
         prs = Presentation()
         title_slide = prs.slides.add_slide(prs.slide_layouts[0])
-        title_slide.shapes.title.text = title or "PeacockAI Presentation"
-        title_slide.placeholders[1].text = "تم إنشاؤه بواسطة PeacockAI Studio"
+        title_slide.shapes.title.text = title or "Peacock Codex Presentation"
+        title_slide.placeholders[1].text = "تم إنشاؤه بواسطة Peacock Codex v1"
 
         bullets = cls._paragraphs(content) or ["اكتب النقاط الرئيسية هنا."]
         for index in range(0, len(bullets), 5):
@@ -103,7 +103,7 @@ class FileToolkit:
             font_name = "Arial"
         y = height - 2 * cm
         pdf.setFont(font_name, 16)
-        pdf.drawString(2 * cm, y, title or "PeacockAI PDF")
+        pdf.drawString(2 * cm, y, title or "Peacock Codex PDF")
         y -= 1 * cm
         pdf.setFont(font_name, 11)
         for paragraph in cls._paragraphs(content):

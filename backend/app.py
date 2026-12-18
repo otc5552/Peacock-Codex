@@ -60,5 +60,5 @@ def home():
 
         "message":
 
-        "🔥 PeacockAI Runtime Active"
+        "🔥 Peacock Codex Runtime Active"
     }

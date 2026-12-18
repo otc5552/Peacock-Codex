@@ -33,7 +33,7 @@ class ChatArea(QScrollArea):
         return bubble
 
     def add_thinking(self):
-        bubble = MessageBubble("PeacockAI", "جاري التفكير...", is_user=False)
+        bubble = MessageBubble("Peacock Codex", "جاري التفكير...", is_user=False)
         self.layout.insertWidget(self.layout.count() - 1, bubble)
         QTimer.singleShot(80, self.scroll_to_bottom)
         return bubble
