@@ -22,7 +22,13 @@ from ui.styles import Theme
 KIND_LABELS = {
     "step": "◆ تخطيط",
     "tool": "⚙ أداة",
+    "verify": "◈ تحقق",
+    "attempt": "↻ محاولة",
+    "run": "▶ تشغيل",
     "result": "✓ نتيجة",
+    "pass": "✓ نجاح",
+    "review": "✦ مراجعة",
+    "rollback": "↩ تراجع",
     "denied": "✕ مرفوض",
     "error": "! خطأ",
     "limit": "! حد اللفات",
