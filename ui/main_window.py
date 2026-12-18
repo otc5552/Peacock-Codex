@@ -16,6 +16,7 @@ from ui.code_editor_tab import CodeEditorTab
 from ui.file_tools_tab import FileToolsTab
 from ui.input_box import InputBox
 from ui.agent_tab import AgentTab
+from ui.assistant_tab import AssistantTab
 from ui.model_providers_tab import ModelProvidersTab
 from ui.sidebar import Sidebar
 from ui.background import BackgroundWidget
@@ -39,6 +40,7 @@ class MainWindow(QMainWindow):
         self._apply_branding()
 
         self.setup_ui()
+        self._build_tray()
 
     def _apply_branding(self):
         """أيقونة النافذة وشريط المهام من ملفات الهوية في assets/branding."""
@@ -241,6 +243,9 @@ class MainWindow(QMainWindow):
         self.chat_area = ChatArea()
         self.tab_widget.addTab(self.chat_area, "المحادثة")
 
+        self.assistant_tab = AssistantTab()
+        self.tab_widget.addTab(self.assistant_tab, "المساعد")
+
         self.code_editor_tab = CodeEditorTab()
         self.tab_widget.addTab(self.code_editor_tab, "محرر الأكواد")
 
@@ -255,6 +260,53 @@ class MainWindow(QMainWindow):
         self.tab_widget.addTab(self.model_providers_tab, "النماذج")
         self._show_active_provider()
         return self.tab_widget
+
+    def _build_tray(self):
+        """أيقونة في شريط النظام عشان التذكيرات تفضل شغالة والنافذة مقفولة."""
+        from PyQt5.QtWidgets import QMenu, QSystemTrayIcon
+
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = None
+            return
+        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray.setToolTip("Peacock Codex v1 — المساعد شغال")
+        menu = QMenu()
+        show_action = menu.addAction("افتح النافذة")
+        show_action.triggered.connect(self.showNormal)
+        hide_action = menu.addAction("اخفي في شريط النظام")
+        hide_action.triggered.connect(self.hide)
+        menu.addSeparator()
+        quit_action = menu.addAction("خروج")
+        quit_action.triggered.connect(self._quit_app)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _on_tray_activated(self, reason):
+        from PyQt5.QtWidgets import QSystemTrayIcon
+
+        if reason == QSystemTrayIcon.Trigger:
+            self.showNormal()
+            self.raise_()
+
+    def _quit_app(self):
+        try:
+            if getattr(self, "assistant_tab", None) and self.assistant_tab.assistant:
+                self.assistant_tab.assistant.stop_scheduler()
+        finally:
+            from PyQt5.QtWidgets import QApplication
+
+            QApplication.quit()
+
+    def closeEvent(self, event):
+        """الإغلاق بيخفيه في شريط النظام بدل ما يقتل التذكيرات."""
+        if getattr(self, "tray", None):
+            event.ignore()
+            self.hide()
+            self.tray.showMessage("Peacock Codex v1", "شغال في شريط النظام، والتذكيرات لسه بتشتغل.",
+                                  self.windowIcon(), 4000)
+            return
+        super().closeEvent(event)
 
     def _show_active_provider(self):
         active = chat_providers.get_active()
