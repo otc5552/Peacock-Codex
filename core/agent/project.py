@@ -184,13 +184,19 @@ def _file_content(text):
 
 
 def _clean_content(text):
-    """ينضف محتوى ملف جاي من الموديل: يشيل بلوك الكود، ويفك أي أسطر مشفرة حرفيًا."""
+    """ينضف محتوى ملف جاي من الموديل: يشيل بلوك الكود، ويفك الأسطر المشفرة حرفيًا.
+
+    الموديلات ساعات بترجع المحتوى جوه JSON بأسطر مشفرة (\\n) ومعاها أسطر حقيقية،
+    فبنفك التشفير لما عدد الأسطر المشفرة يبقى أكتر من الحقيقية.
+    """
     text = str(text or "").strip()
     fenced = FENCE.search(text)
     if fenced and text.count("```") >= 2:
         text = fenced.group(1).strip()
-    if "\n" not in text and "\\n" in text:
-        text = text.encode("utf-8").decode("unicode_escape")
+    escaped = text.count("\\n")
+    real = text.count("\n")
+    if escaped and escaped >= max(1, real):
+        text = text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
     return text.strip() + "\n"
 
 
