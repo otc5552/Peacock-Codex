@@ -236,11 +236,12 @@ def web_search(query: str, max_results: int = 5) -> str:
 AGENT_CONTEXT = {}
 
 
-def set_context(provider=None, model=None, on_event=None):
+def set_context(provider=None, model=None, on_event=None, confirm=None):
     """الحلقة بتحط المزود والموديل هنا قبل تنفيذ أي أداة."""
     AGENT_CONTEXT["provider"] = provider
     AGENT_CONTEXT["model"] = model
     AGENT_CONTEXT["on_event"] = on_event
+    AGENT_CONTEXT["confirm"] = confirm
 
 
 def build_and_test(goal: str, filename: str = "solution.py", test_file: str = "") -> str:
@@ -330,6 +331,108 @@ def translate_text(text: str, target: str = "ar") -> str:
     except ValueError as exc:
         return f"الترجمة فشلت: {exc}"
     return f"ترجمة ({target}):\n{result}"
+
+
+# ── أتمتة الجهاز ────────────────────────────────────────────────────────────
+def computer_screenshot(path: str = "") -> str:
+    """يصور الشاشة الحالية ويرجع مسار الصورة."""
+    from core.automation import screen
+
+    shot = screen.screenshot(path or None)
+    return f"لقطة الشاشة: {shot['path']} ({shot['width']}x{shot['height']})"
+
+
+def computer_action(action: str, x: int = None, y: int = None, text: str = "",
+                    keys: str = "", title: str = "", command: str = "",
+                    button: str = "left", clicks: int = 1, amount: int = 3) -> str:
+    """خطوة واحدة على الجهاز: click / type / keys / scroll / focus / open."""
+    from core.automation import apps, input as input_backend, policy
+
+    name = str(action or "").strip().lower()
+    payload = {"x": x, "y": y, "text": text, "keys": keys, "title": title, "command": command}
+    verdict = policy.classify(name, payload)
+    if verdict["risk"] == "confirm":
+        approved = AGENT_CONTEXT.get("confirm")
+        if not callable(approved) or not approved(name, payload):
+            policy.log(name, payload, risk="confirm", decision="denied", ok=False,
+                       output=verdict["reason"])
+            return f"وقفت: {verdict['reason']}. محتاج موافقة المستخدم."
+
+    if name in ("click", "double_click"):
+        message = input_backend.click(x, y, button, 2 if name == "double_click" else clicks)
+    elif name == "type":
+        message = input_backend.type_text(text)
+    elif name == "keys":
+        message = input_backend.press(keys)
+    elif name == "scroll":
+        message = input_backend.scroll(amount, x, y)
+    elif name == "focus":
+        message = str(apps.focus_window(title))
+    elif name == "open":
+        message = str(apps.open_app(command or text))
+    else:
+        return f"خطوة مش معروفة: {action}"
+    policy.log(name, payload, risk=verdict["risk"], ok=True, output=message)
+    return message
+
+
+def computer_windows() -> str:
+    """قائمة النوافذ المفتوحة على الجهاز."""
+    from core.automation import apps
+
+    windows = apps.list_windows()
+    if not windows:
+        return "مفيش نوافذ مفتوحة."
+    return "\n".join(f"- {w.get('title', '')}" for w in windows[:25])
+
+
+def computer_task(request: str, max_steps: int = 12, vision: bool = False) -> str:
+    """مهمة متعددة الخطوات على الجهاز: يبص على الشاشة، يقرر، ينفذ، ويعيد."""
+    from core.automation import ComputerSession
+
+    provider = AGENT_CONTEXT.get("provider")
+    if provider is None:
+        return "مفيش مزود متاح لجلسة التحكم في الجهاز."
+    steps = max(1, min(int(max_steps or 12), 25))
+    session = ComputerSession(
+        provider, AGENT_CONTEXT.get("model"),
+        confirm=AGENT_CONTEXT.get("confirm"),
+        on_event=AGENT_CONTEXT.get("on_event"),
+        max_steps=steps, vision=bool(vision),
+    )
+    result = session.run(request)
+    lines = ["نجح: نعم" if result.get("ok") else "نجح: لا"]
+    if result.get("note"):
+        lines.append(f"ملاحظة: {result['note']}")
+    if result.get("final"):
+        lines.append(f"الخلاصة: {result['final']}")
+    if result.get("shot"):
+        lines.append(f"آخر لقطة: {result['shot']}")
+    lines.append(f"عدد الخطوات: {len(result.get('steps') or [])}")
+    return "\n".join(lines)
+
+
+def run_shell(command: str, timeout: int = 120) -> str:
+    """تنفيذ أمر PowerShell على ويندوز أو bash على لينكس. أوامر الحذف بتستنى موافقة."""
+    from core.automation import shell
+
+    try:
+        result = shell.run(command, timeout=int(timeout or 120))
+    except PermissionError as exc:
+        approved = AGENT_CONTEXT.get("confirm")
+        if callable(approved) and approved("shell", {"command": command}):
+            from core.automation import policy
+            policy.log("shell", {"command": command}, risk="confirm", decision="approved", ok=True)
+            import subprocess
+
+            result_raw = subprocess.run(shell.shell_command() + [command], capture_output=True,
+                                        text=True, timeout=int(timeout or 120))
+            output = ((result_raw.stdout or "") + ("\n" + result_raw.stderr if result_raw.stderr else "")).strip()
+            return f"كود الخروج: {result_raw.returncode}\n{output[:2000]}"
+        return f"اتوقفت: {exc}"
+    except Exception as exc:
+        return f"الأمر فشل: {type(exc).__name__}: {exc}"
+    return f"كود الخروج: {result['exit_code']}\n{result['output'][:2000]}"
 
 
 # ── تعريف الأدوات للموديل ────────────────────────────────────────────────────
@@ -514,6 +617,82 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "computer_screenshot",
+            "description": "تصوير الشاشة الحالية على الجهاز وإرجاع مسار الصورة.",
+            "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_action",
+            "description": (
+                "خطوة واحدة على الجهاز: click أو double_click أو type أو keys أو scroll أو "
+                "focus على نافذة أو open لبرنامج. الحذف بيستنى موافقة المستخدم."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "description": "click, double_click, type, keys, scroll, focus, open"},
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "text": {"type": "string"},
+                    "keys": {"type": "string", "description": "زي ctrl+s أو alt+tab"},
+                    "title": {"type": "string", "description": "اسم النافذة للتركيز"},
+                    "command": {"type": "string", "description": "البرنامج اللي يفتح"},
+                    "button": {"type": "string"},
+                    "clicks": {"type": "integer"},
+                    "amount": {"type": "integer"},
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_windows",
+            "description": "قائمة النوافذ المفتوحة على الجهاز.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_task",
+            "description": (
+                "مهمة متعددة الخطوات على الجهاز: الوكيل يبص على الشاشة، يقرر الخطوة الجاية، "
+                "ينفذها، ويعيد لحد ما المهمة تخلص. كل خطوة بتظهر في المسار وبتتسجل."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "request": {"type": "string", "description": "المهمة المطلوبة على الجهاز"},
+                    "max_steps": {"type": "integer"},
+                    "vision": {"type": "boolean", "description": "يبعت صورة الشاشة للموديل لو بيدعم الصور"},
+                },
+                "required": ["request"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_shell",
+            "description": "تنفيذ أمر PowerShell على ويندوز أو bash على لينكس. أوامر الحذف بتستنى موافقة.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string"},
+                    "timeout": {"type": "integer"},
+                },
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "web_search",
             "description": "بحث في الويب وإرجاع أهم النتائج والروابط.",
             "parameters": {
@@ -547,6 +726,11 @@ HANDLERS = {
     "build_and_test": build_and_test,
     "build_project": build_project,
     "translate_text": translate_text,
+    "computer_screenshot": computer_screenshot,
+    "computer_action": computer_action,
+    "computer_windows": computer_windows,
+    "computer_task": computer_task,
+    "run_shell": run_shell,
 }
 
 
