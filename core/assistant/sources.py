@@ -6,6 +6,7 @@
 """
 import email
 import imaplib
+from email.header import decode_header, make_header
 import os
 import re
 from datetime import datetime, timezone
@@ -14,6 +15,14 @@ from pathlib import Path
 from . import store
 
 VEVENT = re.compile(r"BEGIN:VEVENT(.*?)END:VEVENT", re.S)
+
+
+def decode_mime_header(value):
+    """يفك ترميز عناوين الإيميل اللي بتيجي مشفرة زي =?UTF-8?B?...?="""
+    try:
+        return str(make_header(decode_header(str(value or ""))))
+    except Exception:
+        return str(value or "")
 
 
 # ── الإيميل ──────────────────────────────────────────────────────────────────
@@ -28,7 +37,34 @@ class EmailSource:
     def configured(self):
         return bool(self.host and self.user and self.password)
 
-    def fetch_recent(self, limit=10):
+    def count(self):
+        """عدد الرسائل في الصندوق — يساعد نتأكد إننا قارئين الحساب الصح."""
+        if not self.configured():
+            raise ValueError("إعدادات الإيميل ناقصة.")
+        client = imaplib.IMAP4_SSL(self.host, self.port)
+        try:
+            client.login(self.user, self.password)
+            client.select(self.mailbox, readonly=True)
+            status, data = client.search(None, "ALL")
+            if status != "OK":
+                return 0
+            return len(data[0].split())
+        finally:
+            try:
+                client.logout()
+            except Exception:
+                pass
+
+    def newest(self, limit=5, since=None, mailbox=None):
+        """آخر الرسائل مرتبة بالتاريخ، مع إمكانية تحديد صندوق أو تاريخ بداية."""
+        return self.fetch_recent(limit=limit, since=since, mailbox=mailbox)
+
+    def newest_date(self, mailbox=None):
+        """تاريخ أحدث رسالة في الصندوق — بيتأكد إننا بنقرا حساب حيّ."""
+        messages = self.fetch_recent(limit=1, mailbox=mailbox)
+        return messages[0]["date"] if messages else ""
+
+    def fetch_recent(self, limit=10, since=None, mailbox=None):
         """آخر الرسائل: المرسل والموضوع والتاريخ وأول سطر."""
         if not self.configured():
             raise ValueError("إعدادات الإيميل ناقصة (المضيف أو المستخدم أو كلمة السر).")
@@ -36,8 +72,8 @@ class EmailSource:
         client = imaplib.IMAP4_SSL(self.host, self.port)
         try:
             client.login(self.user, self.password)
-            client.select(self.mailbox, readonly=True)
-            status, data = client.search(None, "ALL")
+            client.select(mailbox or self.mailbox, readonly=True)
+            status, data = client.search(None, f"SINCE {since}" if since else "ALL")
             if status != "OK":
                 return messages
             ids = data[0].split()[-int(limit):]
@@ -56,9 +92,9 @@ class EmailSource:
                 else:
                     body = (parsed.get_payload(decode=True) or b"").decode("utf-8", "replace")
                 messages.append({
-                    "from": parsed.get("From", ""),
-                    "subject": parsed.get("Subject", ""),
-                    "date": parsed.get("Date", ""),
+                    "from": decode_mime_header(parsed.get("From", "")),
+                    "subject": decode_mime_header(parsed.get("Subject", "")),
+                    "date": decode_mime_header(parsed.get("Date", "")),
                     "snippet": " ".join(body.split())[:200],
                 })
         finally:
