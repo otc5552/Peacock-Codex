@@ -9,7 +9,7 @@ import json
 import re
 import time
 
-from . import apps, input as input_backend, policy, screen, shell
+from . import apps, input as input_backend, ocr, policy, screen, shell
 
 MAX_STEPS = 12
 JSON_OBJECT = re.compile(r"\{.*\}", re.S)
@@ -150,6 +150,9 @@ class ComputerSession:
                 lines.append(f"  • {window.get('title', '')}")
         else:
             lines.append("- مفيش نوافذ مفتوحة.")
+        # النص اللي على الشاشة: عشان الموديل يقرا بدل ما يخمّن ويكرر
+        text = ocr.summary(shot["path"])
+        lines.append("- " + text)
         return "\n".join(lines)
 
     def _decide(self, task, step, context, history, shot):

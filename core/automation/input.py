@@ -160,6 +160,20 @@ def press(keys):
     return f"ضغطت {keys}"
 
 
+def position():
+    """مكان الماوس الحالي."""
+    if platform_backend.name() == "windows":
+        import ctypes
+        from ctypes import wintypes
+
+        point = wintypes.POINT()
+        ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
+        return point.x, point.y
+    out = _xdo("getmouselocation")
+    parts = dict(item.split(":") for item in out.split() if ":" in item)
+    return int(parts.get("x", 0)), int(parts.get("y", 0))
+
+
 def _screen():
     from .screen import screen_size
 
