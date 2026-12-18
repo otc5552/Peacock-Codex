@@ -72,7 +72,7 @@ class InputBox(QFrame):
         row.addWidget(self.text_edit, 1)
 
         self.attach_btn = QPushButton("+")
-        self.attach_btn.setToolTip("فتح أدوات PeacockAI")
+        self.attach_btn.setToolTip("فتح أدوات Peacock Codex")
         self.attach_btn.setFixedSize(42, 42)
         self.attach_btn.setFont(QFont("Segoe UI", 18, QFont.Bold))
         self.attach_btn.setCursor(Qt.PointingHandCursor)
@@ -170,7 +170,7 @@ class InputBox(QFrame):
         if processing:
             self.dot_count = 0
             self.send_btn.setText("...")
-            self.text_edit.setPlaceholderText("PeacockAI يفكر")
+            self.text_edit.setPlaceholderText("Peacock Codex يفكر")
             self.dot_timer.start(500)
         else:
             self.dot_timer.stop()
@@ -180,7 +180,7 @@ class InputBox(QFrame):
 
     def _update_thinking_text(self):
         dots = "." * ((self.dot_count % 3) + 1)
-        self.text_edit.setPlaceholderText(f"PeacockAI يفكر{dots}")
+        self.text_edit.setPlaceholderText(f"Peacock Codex يفكر{dots}")
         self.dot_count += 1
 
     def _apply_send_style(self):

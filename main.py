@@ -20,7 +20,7 @@ def main():
         from ui.main_window import MainWindow
 
         app = QApplication(sys.argv)
-        app.setApplicationName("PeacockAI Studio")
+        app.setApplicationName("Peacock Codex v1")
         window = MainWindow()
         window.show()
         return app.exec_()

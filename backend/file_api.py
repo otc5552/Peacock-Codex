@@ -11,7 +11,7 @@ router = APIRouter(prefix="/files", tags=["files"])
 
 class CreateDocumentRequest(BaseModel):
     kind: str
-    title: str = "PeacockAI Document"
+    title: str = "Peacock Codex Document"
     content: str = ""
     output_path: Optional[str] = None
 

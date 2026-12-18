@@ -79,7 +79,7 @@ class WebSearchService:
         try:
             import requests
 
-            response = requests.get(url, headers={"User-Agent": "PeacockAI/1.0"}, timeout=30)
+            response = requests.get(url, headers={"User-Agent": "Peacock Codex/1.0"}, timeout=30)
             response.raise_for_status()
         except Exception as exc:
             return {"success": False, "provider": "duckduckgo", "error": f"فشل البحث: {exc}"}

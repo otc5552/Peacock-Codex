@@ -20,6 +20,7 @@ from core.providers.provider_manager import ProviderManager
 from ui.styles import Theme
 
 KIND_LABELS = {
+    "route": "➜ توجيه",
     "step": "◆ تخطيط",
     "tool": "⚙ أداة",
     "verify": "◈ تحقق",
