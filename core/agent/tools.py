@@ -221,6 +221,50 @@ def web_search(query: str, max_results: int = 5) -> str:
     return _short("\n".join(lines))
 
 
+# ── جلسة برمجة بإصلاح ذاتي ──────────────────────────────────────────────────
+AGENT_CONTEXT = {}
+
+
+def set_context(provider=None, model=None, on_event=None):
+    """الحلقة بتحط المزود والموديل هنا قبل تنفيذ أي أداة."""
+    AGENT_CONTEXT["provider"] = provider
+    AGENT_CONTEXT["model"] = model
+    AGENT_CONTEXT["on_event"] = on_event
+
+
+def build_and_test(goal: str, filename: str = "solution.py", test_file: str = "") -> str:
+    """يكتب سكربت، يشغله، يصلح من الخطأ الحقيقي، ويعيد لحد ما يعدي، وبعدها يحسّنه ويعيد."""
+    from core.agent.coding import CodingSession
+
+    provider = AGENT_CONTEXT.get("provider")
+    if provider is None:
+        return "مفيش مزود متاح لجلسة البرمجة."
+
+    session = CodingSession(
+        provider,
+        AGENT_CONTEXT.get("model"),
+        on_event=AGENT_CONTEXT.get("on_event"),
+    )
+    result = session.run(goal, filename=filename or "solution.py", test_file=test_file or None)
+
+    lines = [
+        "نجح: نعم" if result["ok"] else "نجح: لا",
+        f"عدد المحاولات: {len(result['attempts'])}",
+        f"الملف: {result['path']}",
+    ]
+    if result.get("note"):
+        lines.append(f"ملاحظة: {result['note']}")
+    if result.get("review_note"):
+        lines.append(f"المراجعة: {result['review_note']}")
+    if result["ok"]:
+        lines.append("آخر مخرجات التشغيل:")
+        lines.append((result.get("output") or "")[-1500:])
+    else:
+        lines.append("آخر خطأ:")
+        lines.append((result.get("output") or "")[-1500:])
+    return "\n".join(lines)
+
+
 # ── تعريف الأدوات للموديل ────────────────────────────────────────────────────
 TOOLS = [
     {
@@ -348,6 +392,26 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "build_and_test",
+            "description": (
+                "لمهام البرمجة: يكتب سكربت بايثون، يشغله، يقرا الخطأ الحقيقي، يصلح ويعيد "
+                "لحد ما التشغيل ينجح، وبعدها يعمل مراجعة تحسين ويعيد التشغيل. "
+                "بيرجع إن النجاح مؤكد بتشغيل فعلي أو لأ."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {"type": "string", "description": "المطلوب من السكربت بالتفصيل"},
+                    "filename": {"type": "string", "description": "اسم ملف السكربت، مثال stats.py"},
+                    "test_file": {"type": "string", "description": "ملف اختبار موجود في مجلد العمل (اختياري)"},
+                },
+                "required": ["goal"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "web_search",
             "description": "بحث في الويب وإرجاع أهم النتائج والروابط.",
             "parameters": {
@@ -363,7 +427,7 @@ TOOLS = [
 ]
 
 # الأدوات اللي بتحتاج تأكيد قبل التنفيذ
-DANGEROUS = {"delete_file", "run_python"}
+DANGEROUS = {"delete_file", "run_python", "build_and_test"}
 
 # أدوات بتنتج ملفات، بترجع مساراتها للتقرير
 FILE_PRODUCERS = {"create_docx", "create_pptx", "create_pdf"}
@@ -378,6 +442,7 @@ HANDLERS = {
     "delete_file": delete_file,
     "run_python": run_python,
     "web_search": web_search,
+    "build_and_test": build_and_test,
 }
 
 
