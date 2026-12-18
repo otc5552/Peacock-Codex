@@ -35,6 +35,12 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist/PeacockCodex -DestinationPath dist/PeacockCodex-win64.zip
 
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/peacock_codex.iss
+
       - uses: actions/upload-artifact@v4
         with:
           name: PeacockCodex-win64
@@ -47,8 +53,11 @@ jobs:
           tag_name: v1.0.0-windows
           name: Peacock Codex v1 (Windows)
           body: |
-            One-folder Windows build: Peacock Codex v1 with the coding agent, computer
-            automation, offline OCR and the personal assistant. Unzip and run PeacockCodex.exe.
-          files: dist/PeacockCodex-win64.zip
+            Peacock Codex v1 for Windows. Run PeacockCodex-Setup.exe to install it like a normal
+            program, or use the zip for a portable copy. Your memory, reminders and settings live
+            in %USERPROFILE%\.peacock-codex and survive updates and reinstalls.
+          files: |
+            dist/PeacockCodex-win64.zip
+            dist/PeacockCodex-Setup.exe
           fail_on_unmatched_files: true
           make_latest: true
