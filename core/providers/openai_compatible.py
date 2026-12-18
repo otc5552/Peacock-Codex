@@ -12,13 +12,15 @@ DEFAULT_TIMEOUT = 180
 
 
 class OpenAICompatibleProvider(BaseProvider):
-    def __init__(self, provider_id, name, base_url, api_key_env, models=None, default_model=None):
+    def __init__(self, provider_id, name, base_url, api_key_env, models=None, default_model=None, models_url=None):
         self.id = provider_id
         self.name = name
         self.base_url = (base_url or "").rstrip("/")
         self.api_key_env = api_key_env
+        self.models_url = (models_url or f"{self.base_url}/models").rstrip("/")
         self.models = list(models or [])
         self.default_model = default_model or (self.models[0] if self.models else None)
+        self.last_models_error = None
 
     # ── المفتاح ──────────────────────────────────────────────────────────────
     def api_key(self):
@@ -41,16 +43,18 @@ class OpenAICompatibleProvider(BaseProvider):
             return list(self.models)
         try:
             response = requests.get(
-                f"{self.base_url}/models", headers=self._headers(), timeout=timeout
+                self.models_url, headers=self._headers(), timeout=timeout
             )
             if response.status_code != 200:
+                self.last_models_error = f"HTTP {response.status_code}: {self._short(response, 200)}"
                 return list(self.models)
             data = response.json().get("data") or []
             ids = [item.get("id") for item in data if item.get("id")]
             if ids:
                 self.models = sorted(set(ids))
-        except Exception:
-            pass
+                self.last_models_error = None
+        except Exception as exc:
+            self.last_models_error = f"{type(exc).__name__}: {exc}"
         return list(self.models)
 
     def _headers(self):

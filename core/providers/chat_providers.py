@@ -30,16 +30,18 @@ DEFAULT_PROVIDERS = {
         "base_url": "https://openrouter.ai/api/v1",
         "api_key_env": "OPENROUTER_API_KEY",
         "models": [
-            "deepseek/deepseek-r1:free",
-            "meta-llama/llama-3.3-70b-instruct:free",
             "google/gemma-4-31b-it:free",
-            "z-ai/glm-5.3:free",
             "nvidia/nemotron-3.5-lightning:free",
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "recursive/flint-v1.1:free",
+            "google/gemma-4-26b-a4b-it:free",
+            "liquid/lfm-3-1.7b:free",
         ],
     },
     "opencode": {
         "name": "OpenCode",
         "base_url": "https://opencode.ai/inference/openai/v1",
+        "models_url": "https://opencode.ai/zen/v1/models",
         "api_key_env": "OPENCODE_API_KEY",
         "models": [
             "big-pickle",
@@ -72,7 +74,7 @@ def load_config():
     for provider_id, spec in DEFAULT_PROVIDERS.items():
         merged = dict(spec)
         saved = (stored.get("providers") or {}).get(provider_id) or {}
-        for key in ("name", "base_url", "api_key_env", "model"):
+        for key in ("name", "base_url", "models_url", "api_key_env", "model"):
             if saved.get(key):
                 merged[key] = saved[key]
         if isinstance(saved.get("models"), list) and saved["models"]:

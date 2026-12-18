@@ -1,11 +1,27 @@
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtGui import QFont
-from PyQt5.QtWidgets import QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextEdit, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from core.media import ModelProviderRegistry
 from core.providers import chat_providers
 from core.providers.provider_manager import ProviderManager
 from ui.styles import Theme
+
+FIELD_HEIGHT = 34
+BUTTON_HEIGHT = 38
+LABEL_WIDTH = 110
 
 
 class ModelProvidersTab(QWidget):
@@ -19,74 +35,29 @@ class ModelProvidersTab(QWidget):
 
     def setup_ui(self):
         self.setStyleSheet(f"background-color: {Theme.BG_CANVAS};")
-        layout = QVBoxLayout(self)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet(f"QScrollArea {{ border: none; background: {Theme.BG_CANVAS}; }}")
+
+        container = QWidget()
+        container.setStyleSheet(f"background-color: {Theme.BG_CANVAS};")
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(18, 18, 18, 18)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
 
         self._build_chat_section(layout)
+        self._build_media_section(layout)
+        self._build_console(layout)
 
-        title = QLabel("إضافة نماذج الصور والفيديو")
-        title.setFont(QFont("Segoe UI", 15, QFont.Bold))
-        title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY};")
-        layout.addWidget(title)
-
-        form = QFrame()
-        form.setStyleSheet(f"""
-            QFrame {{
-                background: {Theme.BG_MAIN};
-                border: 1px solid {Theme.BORDER};
-                border-radius: 8px;
-            }}
-        """)
-        grid = QGridLayout(form)
-        grid.setContentsMargins(14, 14, 14, 14)
-        grid.setSpacing(10)
-
-        self.media_type = QComboBox()
-        self.media_type.addItems(["image", "video"])
-        self.provider_id = QLineEdit()
-        self.provider_id.setPlaceholderText("provider_id مثال: local_comfyui")
-        self.name = QLineEdit()
-        self.name.setPlaceholderText("اسم النموذج")
-        self.endpoint = QLineEdit()
-        self.endpoint.setPlaceholderText("API endpoint")
-        self.auth_env = QLineEdit()
-        self.auth_env.setPlaceholderText("اسم متغير البيئة لمفتاح API اختياري")
-        self.response_format = QComboBox()
-        self.response_format.addItems(["automatic1111", "url_or_base64"])
-
-        fields = [
-            ("النوع", self.media_type),
-            ("المعرف", self.provider_id),
-            ("الاسم", self.name),
-            ("الرابط", self.endpoint),
-            ("API Env", self.auth_env),
-            ("صيغة الرد", self.response_format),
-        ]
-        for row, (label, widget) in enumerate(fields):
-            grid.addWidget(QLabel(label), row, 0)
-            grid.addWidget(widget, row, 1)
-            widget.setStyleSheet(self._field_style())
-
-        save_btn = QPushButton("حفظ النموذج")
-        save_btn.clicked.connect(self.save_provider)
-        save_btn.setStyleSheet(self._button_style())
-        grid.addWidget(save_btn, len(fields), 1)
-        layout.addWidget(form)
-
-        self.output = QTextEdit()
-        self.output.setReadOnly(True)
-        self.output.setStyleSheet(f"""
-            QTextEdit {{
-                background: {Theme.BG_CODE};
-                color: #E2E8F0;
-                border: none;
-                border-radius: 8px;
-                padding: 12px;
-                font-family: Consolas;
-            }}
-        """)
-        layout.addWidget(self.output, 1)
+        layout.addStretch(1)
+        scroll.setWidget(container)
+        outer.addWidget(scroll)
 
     # ── نماذج المحادثة ───────────────────────────────────────────────────────
     def _build_chat_section(self, layout):
@@ -95,53 +66,56 @@ class ModelProvidersTab(QWidget):
         title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY};")
         layout.addWidget(title)
 
-        hint = QLabel("Ollama محلي، أو أي مزود متوافق مع OpenAI (NVIDIA NIM، OpenRouter، OpenCode).")
+        hint = QLabel("Ollama محلي، أو مزود متوافق مع OpenAI: NVIDIA NIM أو OpenRouter أو OpenCode.")
+        hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Theme.TEXT_SECONDARY};")
         layout.addWidget(hint)
 
         frame = QFrame()
-        frame.setStyleSheet(f"""
-            QFrame {{
-                background: {Theme.BG_MAIN};
-                border: 1px solid {Theme.BORDER};
-                border-radius: 8px;
-            }}
-        """)
+        frame.setStyleSheet(self._panel_style())
         grid = QGridLayout(frame)
-        grid.setContentsMargins(14, 14, 14, 14)
-        grid.setSpacing(10)
-        grid.setColumnMinimumWidth(0, 90)
+        grid.setContentsMargins(16, 16, 16, 16)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        grid.setColumnMinimumWidth(0, LABEL_WIDTH)
 
         self.chat_provider = QComboBox()
         self.chat_provider.addItems(self.manager.names())
+        self.chat_provider.setMinimumHeight(FIELD_HEIGHT)
         self.chat_provider.setStyleSheet(self._field_style())
         self.chat_provider.currentTextChanged.connect(self._on_provider_selected)
 
         self.chat_model = QComboBox()
+        self.chat_model.setMinimumHeight(FIELD_HEIGHT)
         self.chat_model.setStyleSheet(self._field_style())
 
         self.chat_model_custom = QLineEdit()
-        self.chat_model_custom.setPlaceholderText("موديل مخصص (اختياري): اكتب معرف الموديل لو مش في القائمة")
+        self.chat_model_custom.setMinimumHeight(FIELD_HEIGHT)
+        self.chat_model_custom.setPlaceholderText("معرف موديل مخصص (اختياري) — بيتقدم على الاختيار من القائمة")
         self.chat_model_custom.setStyleSheet(self._field_style())
 
         self.chat_key_status = QLabel("")
-        self.chat_key_status.setStyleSheet(f"color: {Theme.TEXT_SECONDARY}; border: none;")
+        self.chat_key_status.setWordWrap(True)
+        self.chat_key_status.setMinimumHeight(FIELD_HEIGHT)
+        self.chat_key_status.setStyleSheet(
+            f"color: {Theme.TEXT_SECONDARY}; background: transparent; border: none;"
+        )
 
-        provider_label = QLabel("المزود")
-        provider_label.setMinimumWidth(90)
-        grid.addWidget(provider_label, 0, 0)
-        grid.addWidget(self.chat_provider, 0, 1)
-        model_label = QLabel("الموديل")
-        model_label.setMinimumWidth(90)
-        grid.addWidget(model_label, 1, 0)
-        grid.addWidget(self.chat_model, 1, 1)
-        grid.addWidget(self.chat_model_custom, 2, 1)
-        key_label = QLabel("المفتاح")
-        key_label.setMinimumWidth(90)
-        grid.addWidget(key_label, 3, 0)
-        grid.addWidget(self.chat_key_status, 3, 1)
+        rows = [
+            ("المزود", self.chat_provider),
+            ("الموديل", self.chat_model),
+            ("موديل مخصص", self.chat_model_custom),
+            ("المفتاح", self.chat_key_status),
+        ]
+        for row, (label_text, widget) in enumerate(rows):
+            label = QLabel(label_text)
+            label.setMinimumWidth(LABEL_WIDTH)
+            label.setStyleSheet(f"color: {Theme.TEXT_PRIMARY}; background: transparent; border: none;")
+            grid.addWidget(label, row, 0)
+            grid.addWidget(widget, row, 1)
 
         buttons = QHBoxLayout()
+        buttons.setSpacing(10)
         fetch_btn = QPushButton("جلب النماذج")
         fetch_btn.clicked.connect(self.fetch_models)
         fetch_btn.setStyleSheet(self._button_style())
@@ -152,12 +126,14 @@ class ModelProvidersTab(QWidget):
         use_btn.clicked.connect(self.use_provider)
         use_btn.setStyleSheet(self._button_style())
         for button in (fetch_btn, test_btn, use_btn):
-            button.setMinimumHeight(38)
-        buttons.addWidget(fetch_btn)
-        buttons.addWidget(test_btn)
-        buttons.addWidget(use_btn)
+            button.setMinimumHeight(BUTTON_HEIGHT)
+            button.setMinimumWidth(150)
+            buttons.addWidget(button)
         buttons.addStretch(1)
-        grid.addLayout(buttons, 4, 1)
+
+        button_row = len(rows)
+        grid.addLayout(buttons, button_row, 0, 1, 2)
+        grid.setRowMinimumHeight(button_row, BUTTON_HEIGHT + 8)
 
         layout.addWidget(frame)
 
@@ -167,7 +143,11 @@ class ModelProvidersTab(QWidget):
             self.chat_provider.setCurrentIndex(index)
         self._on_provider_selected(self.chat_provider.currentText())
         if active.get("model"):
-            self.chat_model.setCurrentText(active["model"])
+            position = self.chat_model.findText(active["model"])
+            if position >= 0:
+                self.chat_model.setCurrentIndex(position)
+            else:
+                self.chat_model_custom.setText(active["model"])
 
     def _on_provider_selected(self, provider_name):
         spec = chat_providers.provider_specs().get(provider_name) or {}
@@ -175,15 +155,19 @@ class ModelProvidersTab(QWidget):
         self.chat_model.clear()
         self.chat_model.addItems(models)
         if models:
-            self.chat_model.setCurrentText(models[0])
+            self.chat_model.setCurrentIndex(0)
+        self.chat_model_custom.clear()
 
         configured, env_name = chat_providers.key_status(provider_name)
         if env_name is None:
-            self.chat_key_status.setText("Ollama محلي، مفيش مفتاح مطلوب")
+            self.chat_key_status.setText("Ollama محلي — مفيش مفتاح مطلوب")
         elif configured:
             self.chat_key_status.setText(f"متظبط من {env_name}")
         else:
-            self.chat_key_status.setText(f"مش متظبط: حط المفتاح في {env_name}")
+            self.chat_key_status.setText(f"مش متظبط — حط المفتاح في {env_name}")
+
+    def selected_model(self):
+        return self.chat_model_custom.text().strip() or self.chat_model.currentText().strip() or None
 
     def fetch_models(self):
         provider_name = self.chat_provider.currentText()
@@ -192,16 +176,17 @@ class ModelProvidersTab(QWidget):
         if not models:
             self.output.append("مفيش نماذج رجعت من المزود.")
             return
+        provider = self.manager.providers.get(provider_name)
+        error = getattr(provider, "last_models_error", None)
+        if error:
+            self.output.append(f"جلب القائمة فشل ({error}). بعرض القائمة المحفوظة.")
         chat_providers.save_models(provider_name, models)
         current = self.chat_model.currentText()
         self.chat_model.clear()
         self.chat_model.addItems(models)
         if current in models:
-            self.chat_model.setCurrentText(current)
+            self.chat_model.setCurrentIndex(models.index(current))
         self.output.append(f"{len(models)} موديل متاح لـ {provider_name}.")
-
-    def selected_model(self):
-        return self.chat_model_custom.text().strip() or self.chat_model.currentText().strip() or None
 
     def test_provider(self):
         provider_name = self.chat_provider.currentText()
@@ -215,7 +200,7 @@ class ModelProvidersTab(QWidget):
             result = provider.generate("قول تمام بس", model or self.manager.ollama_model)
         else:
             result = provider.generate("قول تمام بس", model, timeout=90)
-        self.output.append(f"النتيجة:\n{result[:600]}")
+        self.output.append(f"النتيجة:\n{str(result)[:600]}")
 
     def use_provider(self):
         provider_name = self.chat_provider.currentText()
@@ -228,6 +213,83 @@ class ModelProvidersTab(QWidget):
         self.provider_changed.emit(label)
 
     # ── نماذج الصور والفيديو ────────────────────────────────────────────────
+    def _build_media_section(self, layout):
+        title = QLabel("إضافة نماذج الصور والفيديو")
+        title.setFont(QFont("Segoe UI", 15, QFont.Bold))
+        title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY};")
+        layout.addWidget(title)
+
+        form = QFrame()
+        form.setStyleSheet(self._panel_style())
+        grid = QGridLayout(form)
+        grid.setContentsMargins(16, 16, 16, 16)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        grid.setColumnMinimumWidth(0, LABEL_WIDTH)
+
+        self.media_type = QComboBox()
+        self.media_type.addItems(["image", "video"])
+        self.provider_id = QLineEdit()
+        self.provider_id.setPlaceholderText("provider_id مثال: local_comfyui")
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("اسم النموذج")
+        self.endpoint = QLineEdit()
+        self.endpoint.setPlaceholderText("API endpoint")
+        self.auth_env = QLineEdit()
+        self.auth_env.setPlaceholderText("اسم متغير البيئة لمفتاح API (اختياري)")
+        self.response_format = QComboBox()
+        self.response_format.addItems(["automatic1111", "url_or_base64"])
+
+        fields = [
+            ("النوع", self.media_type),
+            ("المعرف", self.provider_id),
+            ("الاسم", self.name),
+            ("الرابط", self.endpoint),
+            ("API Env", self.auth_env),
+            ("صيغة الرد", self.response_format),
+        ]
+        for row, (label_text, widget) in enumerate(fields):
+            label = QLabel(label_text)
+            label.setMinimumWidth(LABEL_WIDTH)
+            label.setStyleSheet(f"color: {Theme.TEXT_PRIMARY}; background: transparent; border: none;")
+            widget.setMinimumHeight(FIELD_HEIGHT)
+            widget.setStyleSheet(self._field_style())
+            grid.addWidget(label, row, 0)
+            grid.addWidget(widget, row, 1)
+
+        save_btn = QPushButton("حفظ النموذج")
+        save_btn.clicked.connect(self.save_provider)
+        save_btn.setStyleSheet(self._button_style())
+        save_btn.setMinimumHeight(BUTTON_HEIGHT)
+        save_btn.setMinimumWidth(150)
+        button_row = len(fields)
+        grid.addWidget(save_btn, button_row, 1)
+        grid.setRowMinimumHeight(button_row, BUTTON_HEIGHT + 8)
+
+        layout.addWidget(form)
+
+    def _build_console(self, layout):
+        label = QLabel("سجل النماذج")
+        label.setFont(QFont("Segoe UI", 12, QFont.Bold))
+        label.setStyleSheet(f"color: {Theme.TEXT_PRIMARY};")
+        layout.addWidget(label)
+
+        self.output = QTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setMinimumHeight(180)
+        self.output.setMaximumHeight(220)
+        self.output.setStyleSheet(f"""
+            QTextEdit {{
+                background: {Theme.BG_CODE};
+                color: #E2E8F0;
+                border: none;
+                border-radius: 8px;
+                padding: 12px;
+                font-family: Consolas;
+            }}
+        """)
+        layout.addWidget(self.output)
+
     def save_provider(self):
         provider_id = self.provider_id.text().strip()
         endpoint = self.endpoint.text().strip()
@@ -264,19 +326,34 @@ class ModelProvidersTab(QWidget):
     def refresh(self):
         self.output.clear()
         active = chat_providers.get_active()
-        self.output.append(f"المزود النشط: {active.get('provider')} · {active.get('model') or 'الموديل الافتراضي'}")
+        self.output.append(
+            f"المزود النشط: {active.get('provider')} · {active.get('model') or 'الموديل الافتراضي'}"
+        )
         providers = ModelProviderRegistry.list_providers()
         for media_type, group in providers.items():
             self.output.append(f"[{media_type}] default={group.get('default')}")
             for provider_id, provider in group.get("providers", {}).items():
                 self.output.append(f"  - {provider_id}: {provider.get('name')} -> {provider.get('endpoint')}")
 
+    def _panel_style(self):
+        return f"""
+            QFrame {{
+                background: {Theme.BG_MAIN};
+                border: 1px solid {Theme.BORDER};
+                border-radius: 8px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """
+
     def _field_style(self):
         return f"""
             QLineEdit, QComboBox {{
                 border: 1px solid {Theme.BORDER};
                 border-radius: 8px;
-                padding: 8px 10px;
+                padding: 6px 10px;
                 background: {Theme.BG_MAIN};
                 color: {Theme.TEXT_PRIMARY};
             }}
@@ -301,7 +378,7 @@ class ModelProvidersTab(QWidget):
                 color: white;
                 border: none;
                 border-radius: 8px;
-                padding: 10px 14px;
+                padding: 8px 16px;
                 font-weight: 700;
             }}
             QPushButton:hover {{
@@ -316,7 +393,7 @@ class ModelProvidersTab(QWidget):
                 color: {Theme.TEXT_PRIMARY};
                 border: 1px solid {Theme.BORDER};
                 border-radius: 8px;
-                padding: 10px 14px;
+                padding: 8px 16px;
                 font-weight: 700;
             }}
         """

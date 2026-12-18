@@ -30,7 +30,9 @@ class ProviderManager:
 
                 spec.get("models"),
 
-                spec.get("model")
+                spec.get("model"),
+
+                spec.get("models_url")
             )
 
         active = chat_providers.get_active()
