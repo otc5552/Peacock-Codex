@@ -153,7 +153,7 @@ class ChatUI(QWidget):
         
         # منطقة الرسائل (قابلة للتمرير)
         self.messages_container = QFrame()
-        self.messages_container.setStyleSheet("background-color: white; border: none;")
+        self.messages_container.setStyleSheet("background-color: transparent; border: none;")
         
         self.messages_layout = QVBoxLayout(self.messages_container)
         self.messages_layout.setContentsMargins(20, 20, 20, 20)
@@ -162,31 +162,32 @@ class ChatUI(QWidget):
         
         scroll = QScrollArea()
         scroll.setWidget(self.messages_container)
-        scroll.setStyleSheet("QScrollArea { background-color: white; border: none; }")
+        scroll.setStyleSheet("QScrollArea { background-color: transparent; border: none; }\n            QScrollArea > QWidget > QWidget { background-color: transparent; }")
         scroll.setWidgetResizable(True)
         chat_area.addWidget(scroll)
         
         # حقل الإدخال (في الأسفل)
         input_container = QFrame()
-        input_container.setStyleSheet("background-color: white; border-top: 1px solid #e5e7eb;")
+        input_container.setStyleSheet(f"background-color: {Theme.BG_INPUT}; border-top: 1px solid {Theme.BORDER};")
         input_layout = QVBoxLayout(input_container)
         input_layout.setContentsMargins(20, 20, 20, 20)
         input_layout.setSpacing(12)
         
         self.input_field = QTextEdit()
         self.input_field.setPlaceholderText("اكتب رسالتك... (Ctrl+Enter لإرسال)")
-        self.input_field.setStyleSheet("""
-            QTextEdit {
-                border: 1px solid #d1d5db;
+        self.input_field.setStyleSheet(f"""
+            QTextEdit {{
+                border: 1px solid {Theme.BORDER};
                 border-radius: 12px;
                 padding: 12px;
                 font-size: 14px;
-                background-color: white;
-            }
-            QTextEdit:focus {
-                border: 2px solid #10a37f;
+                color: {Theme.TEXT_PRIMARY};
+                background-color: {Theme.BG_INPUT};
+            }}
+            QTextEdit:focus {{
+                border: 2px solid {Theme.PRIMARY};
                 outline: none;
-            }
+            }}
         """)
         self.input_field.setFixedHeight(70)
         self.input_field.keyPressEvent = self._handle_key_press
@@ -345,7 +346,7 @@ class ChatUI(QWidget):
             # رسالة المساعد: رمادية على اليسار
             bubble.setStyleSheet("""
                 QFrame {
-                    background-color: #f7f7f8;
+                    background-color: transparent;
                     border-radius: 12px;
                     padding: 12px 16px;
                 }

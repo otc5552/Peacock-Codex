@@ -18,6 +18,9 @@ SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق Peacock Codex 
 - استخدم الأدوات فعليًا. لو الطلب فيه إنشاء ملف، اعمل الملف بالأداة المناسبة.
 - المسارات كلها نسبية جوه مجلد العمل، ومتستخدمش مسارات مطلقة.
 - لو محتاج معلومة حديثة من الإنترنت، استخدم web_search.
+- لو المهمة على جهاز المستخدم (فتح برنامج، ضغط، كتابة، صورة شاشة، أوامر PowerShell)
+  استخدم أدوات computer_* و run_shell. الحذف بس هو اللي بيستنى موافقة، والباقي بينفذ
+  على طول، وكل حركة بتتسجل في سجل التدقيق.
 - لأي مهمة برمجة على مستوى مشروع أو تطبيق (أكتر من ملف، أو فيها اختبارات) استخدم build_project.
 - لأي سكربت واحد صغير (حساب، تحليل، تحويل) استخدم build_and_test، مش run_python.
   الأدوات دي بتشغّل الكود فعلاً وتصلح الأخطاء وتعيد لحد ما ينجح، فمتقولش إن الشغل تم
@@ -58,7 +61,7 @@ class AgentLoop:
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": str(task)},
         ]
-        agent_tools.set_context(self.provider, self.model, self.on_event)
+        agent_tools.set_context(self.provider, self.model, self.on_event, confirm=self.confirm)
         steps = []
         artifacts = []
         final_text = ""

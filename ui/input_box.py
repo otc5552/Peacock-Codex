@@ -186,7 +186,7 @@ class InputBox(QFrame):
     def _apply_send_style(self):
         self.send_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: {Theme.TEXT_PRIMARY};
+                background-color: {Theme.PRIMARY};
                 color: white;
                 border: none;
                 border-radius: 8px;

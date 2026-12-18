@@ -21,6 +21,9 @@ from ui.styles import Theme
 
 KIND_LABELS = {
     "route": "➜ توجيه",
+    "shot": "▣ صورة شاشة",
+    "action": "🖱 خطوة جهاز",
+    "blocked": "⛔ اتوقفت",
     "step": "◆ تخطيط",
     "tool": "⚙ أداة",
     "verify": "◈ تحقق",

@@ -18,6 +18,7 @@ from ui.input_box import InputBox
 from ui.agent_tab import AgentTab
 from ui.model_providers_tab import ModelProvidersTab
 from ui.sidebar import Sidebar
+from ui.background import BackgroundWidget
 from ui.styles import Theme
 
 
@@ -35,14 +36,30 @@ class MainWindow(QMainWindow):
         self.last_code = None
         self.worker = None
 
-        icon_path = os.path.join(os.path.dirname(__file__), "..", "assets", "peacock_icon.ico")
-        if os.path.exists(icon_path):
-            self.setWindowIcon(QIcon(icon_path))
+        self._apply_branding()
 
         self.setup_ui()
 
+    def _apply_branding(self):
+        """أيقونة النافذة وشريط المهام من ملفات الهوية في assets/branding."""
+        assets = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "assets", "branding")
+        for name in ("peacock-codex.ico", "peacock-codex-icon-256.png", "peacock-codex-icon.png"):
+            icon_path = os.path.join(assets, name)
+            if os.path.isfile(icon_path):
+                self.setWindowIcon(QIcon(icon_path))
+                break
+        if os.name == "nt":
+            # ويندوز بيجمع أيقونة شريط المهام على معرّف التطبيق، مش على المسار.
+            try:
+                import ctypes
+
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PeacockCodex.v1")
+            except Exception:
+                pass
+
     def setup_ui(self):
-        central = QWidget()
+        central = BackgroundWidget()
         self.setCentralWidget(central)
 
         main_layout = QHBoxLayout(central)
@@ -56,7 +73,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setVisible(False)
 
         content = QWidget()
-        content.setStyleSheet(f"background-color: {Theme.BG_MAIN};")
+        content.setStyleSheet("background: transparent;")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
@@ -175,15 +192,16 @@ class MainWindow(QMainWindow):
         self.menu_btn.setFixedSize(42, 38)
         self.menu_btn.setStyleSheet(f"""
             QPushButton {{
-                background: {Theme.TEXT_PRIMARY};
-                color: white;
-                border: none;
+                background: rgba(255, 255, 255, 0.10);
+                color: {Theme.TEXT_PRIMARY};
+                border: 1px solid {Theme.BORDER};
                 border-radius: 8px;
                 font-size: 18px;
                 font-weight: 800;
             }}
             QPushButton:hover {{
                 background: {Theme.PRIMARY};
+                color: white;
             }}
         """)
         self.menu_btn.clicked.connect(self.toggle_conversations)
