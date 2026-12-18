@@ -72,7 +72,9 @@ class Memory:
         return self.short_term
     
     def get_conversation_history(self, session_id: str = None, limit: int = 20) -> List[Dict]:
-        """استرجاع تاريخ المحادثة"""
+        """استرجاع تاريخ المحادثة: رسائل الجلسة لو اتبعت id، وإلا الجلسة الحالية"""
+        if session_id:
+            return self._session_messages(session_id)[-limit:]
         return self.short_term[-limit:] if self.short_term else []
     
     def save_message(self, session_id: str, role: str, content: str):
@@ -133,6 +135,77 @@ class Memory:
         """استرجاع سياق من الذاكرة الدائمة"""
         return self.long_term.get(key, default)
     
+    # ── Sessions ─────────────────────────────────────────────────────────────
+    def _sessions(self) -> List[Dict]:
+        """قائمة الجلسات المحفوظة، بتتصلح لو الملف قديم أو ناقص"""
+        sessions = self.long_term.get("sessions")
+        if not isinstance(sessions, list):
+            sessions = []
+            self.long_term["sessions"] = sessions
+        return sessions
+
+    def _session_messages(self, session_id: str) -> List[Dict]:
+        """رسائل جلسة معيّنة من الذاكرة الدائمة"""
+        return [m for m in self.long_term.get("messages", []) if m.get("session_id") == session_id]
+
+    def ensure_session(self, session_id: str, title: str = "محادثة جديدة") -> Dict:
+        """إنشاء جلسة لو مش موجودة، وتحديث وقت آخر استخدام، وإرجاع بياناتها"""
+        sessions = self._sessions()
+        now = str(datetime.now())
+        for session in sessions:
+            if session.get("id") == session_id:
+                session["updated_at"] = now
+                if title and not session.get("title"):
+                    session["title"] = title
+                self._save_long_term()
+                return session
+        session = {
+            "id": session_id,
+            "title": title or "محادثة جديدة",
+            "created_at": now,
+            "updated_at": now,
+        }
+        sessions.append(session)
+        self._save_long_term()
+        return session
+
+    def list_sessions(self) -> List[Dict]:
+        """كل الجلسات من الأحدث، ومعاها عدد الرسائل وأول رسالة من المستخدم كمعاينة"""
+        result = []
+        for session in self._sessions():
+            messages = self._session_messages(session.get("id"))
+            preview = ""
+            for message in messages:
+                if message.get("role") == "user":
+                    preview = (message.get("content") or "").strip()
+                    break
+            if not preview and messages:
+                preview = (messages[0].get("content") or "").strip()
+            result.append({
+                "id": session.get("id"),
+                "title": session.get("title") or "محادثة",
+                "preview": preview[:80],
+                "message_count": len(messages),
+                "updated_at": session.get("updated_at") or session.get("created_at"),
+            })
+        result.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
+        return result
+
+    def delete_session(self, session_id: str) -> bool:
+        """حذف جلسة ورسائلها. بيرجع False لو الجلسة مش موجودة"""
+        sessions = self._sessions()
+        remaining = [s for s in sessions if s.get("id") != session_id]
+        if len(remaining) == len(sessions):
+            return False
+        self.long_term["sessions"] = remaining
+        self.long_term["messages"] = [
+            m for m in self.long_term.get("messages", []) if m.get("session_id") != session_id
+        ]
+        if session_id == self.session_id:
+            self.short_term = []
+        self._save_long_term()
+        return True
+
     def clear_session(self):
         """مسح محادثة الجلسة الحالية"""
         self.short_term = []
