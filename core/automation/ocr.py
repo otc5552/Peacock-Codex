@@ -9,12 +9,30 @@
 """
 import os
 
-BACKENDS = ("rapidocr", "tesseract", "windows")
+BACKENDS = ("windows", "rapidocr", "tesseract", "easyocr")
+
+# العربي محتاج محرك بيعرفه: OCR بتاع ويندوز الأصلي بيدعم العربي لو حزمة اللغة متسطبة،
+# وeasyocr بيدعمه أوفلاين بموديلاته. rapidocr الافتراضي إنجليزي/صيني بس.
+ARABIC_CAPABLE = ("windows", "easyocr", "tesseract")
+
+
+def _order():
+    """ترتيب المحاولة: على ويندوز نبدأ بمحرك النظام لأنه بيدعم العربي أوفلاين."""
+    found = available()
+    if os.name == "nt" and "windows" in found:
+        found = ["windows"] + [name for name in found if name != "windows"]
+    return found
 
 
 def available():
     """أي باك إندات OCR موجودة فعلاً على الجهاز."""
     found = []
+    try:
+        import easyocr  # noqa: F401
+
+        found.append("easyocr")
+    except Exception:
+        pass
     try:
         import rapidocr_onnxruntime  # noqa: F401
 
@@ -45,6 +63,14 @@ def _rapidocr(path):
     if not result:
         return ""
     return "\n".join(str(line[1]) for line in result)
+
+
+def _easyocr(path, languages=None):
+    import easyocr
+
+    reader = easyocr.Reader(languages or ["ar", "en"], gpu=False, verbose=False)
+    lines = reader.readtext(str(path), detail=0)
+    return "\n".join(str(line) for line in lines)
 
 
 def _tesseract(path):
@@ -79,14 +105,16 @@ def read_text(path, backend=None):
     """يرجع dict فيه النص والباك إند اللي اشتغل، أو سبب الفشل."""
     if not path or not os.path.isfile(str(path)):
         return {"ok": False, "text": "", "backend": "", "error": "مفيش صورة أقراها."}
-    order = [backend] if backend else list(available())
+    order = [backend] if backend else _order()
     if not order:
         return {"ok": False, "text": "", "backend": "",
                 "error": "مفيش OCR متاح. سطّب rapidocr-onnxruntime عشان يشتغل أوفلاين."}
     errors = []
     for name in order:
         try:
-            if name == "rapidocr":
+            if name == "easyocr":
+                text = _easyocr(str(path))
+            elif name == "rapidocr":
                 text = _rapidocr(str(path))
             elif name == "tesseract":
                 text = _tesseract(str(path))

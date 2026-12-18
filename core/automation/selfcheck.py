@@ -6,7 +6,7 @@ import os
 import sys
 import time
 
-CHECKS = ("platform", "screen", "mouse", "keyboard", "windows", "shell", "tray", "ocr")
+CHECKS = ("platform", "screen", "mouse", "keyboard", "windows", "shell", "tray", "ocr", "ocr_arabic")
 
 
 def _check_platform():
@@ -89,6 +89,25 @@ def _check_ocr():
     return True, "متاح: " + ", ".join(backends)
 
 
+def _check_ocr_arabic():
+    """هل بنقدر نقرا نص عربي من صورة فعلاً؟"""
+    from . import ocr
+
+    import os
+
+    sample = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "assets", "branding", "arabic-ocr-sample.png")
+    if not os.path.isfile(sample):
+        return False, "عيّنة العربي مش موجودة في البيلد"
+    result = ocr.read_text(sample)
+    if not result["ok"]:
+        return False, f"مفيش محرك بيقرا عربي: {result['error'][:160]}"
+    arabic = [ch for ch in result["text"] if "\u0600" <= ch <= "\u06ff"]
+    if len(arabic) < 10:
+        return False, f"المحرك {result['backend']} ماقراش عربي كفاية ({len(arabic)} حرف)"
+    return True, f"{result['backend']} قرا {len(arabic)} حرف عربي"
+
+
 RUNNERS = {
     "platform": _check_platform,
     "screen": _check_screen,
@@ -98,6 +117,7 @@ RUNNERS = {
     "shell": _check_shell,
     "tray": _check_tray,
     "ocr": _check_ocr,
+    "ocr_arabic": _check_ocr_arabic,
 }
 
 LABELS = {
@@ -109,6 +129,7 @@ LABELS = {
     "shell": "PowerShell / shell",
     "tray": "أيقونة شريط النظام",
     "ocr": "قراءة النص من الشاشة (OCR)",
+    "ocr_arabic": "قراءة النص العربي من الشاشة",
 }
 
 

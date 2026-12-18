@@ -41,6 +41,7 @@ class MainWindow(QMainWindow):
 
         self.setup_ui()
         self._build_tray()
+        self._check_updates_async()
 
     def _apply_branding(self):
         """أيقونة النافذة وشريط المهام من ملفات الهوية في assets/branding."""
@@ -284,6 +285,28 @@ class MainWindow(QMainWindow):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
+
+    def _check_updates_async(self):
+        """يسأل GitHub عن إصدار أحدث في الخلفية، ويوري إشعار لو فيه."""
+        import threading
+
+        def worker():
+            try:
+                from core import updates
+
+                info = updates.check()
+            except Exception:
+                return
+            if info.get("update_available") and getattr(self, "tray", None):
+                try:
+                    self.tray.showMessage(
+                        "في إصدار أحدث من Peacock Codex",
+                        f"{info['latest']} متاح. بياناتك محفوظة ومش هتتأثر.",
+                        self.windowIcon(), 8000)
+                except Exception:
+                    pass
+
+        threading.Thread(target=worker, name="peacock-update-check", daemon=True).start()
 
     def _run_selfcheck(self):
         """يفحص الشاشة والماوس والكيبورد والنوافذ وPowerShell وشريط النظام ويوري النتيجة."""
