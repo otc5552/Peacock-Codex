@@ -265,6 +265,47 @@ def build_and_test(goal: str, filename: str = "solution.py", test_file: str = ""
     return "\n".join(lines)
 
 
+def build_project(request: str, name: str = "", max_rounds: int = 4) -> str:
+    """يبني مشروع كامل: خطة ملفات، كتابة كل ملف، اعتماديات، اختبارات، إصلاح لحد ما تعدي، وتقرير."""
+    from core.agent.project import ProjectSession
+
+    provider = AGENT_CONTEXT.get("provider")
+    if provider is None:
+        return "مفيش مزود متاح لجلسة المشروع."
+
+    rounds = int(max_rounds or 4)
+    rounds = max(1, min(rounds, 6))
+    session = ProjectSession(
+        provider,
+        AGENT_CONTEXT.get("model"),
+        on_event=AGENT_CONTEXT.get("on_event"),
+        max_rounds=rounds,
+    )
+    result = session.run(request, name=name or None)
+
+    lines = [
+        "نجح: نعم" if result.get("ok") else "نجح: لا",
+        f"المشروع: {result.get('project', '')}",
+        f"عدد الدورات: {len(result.get('rounds') or [])}",
+    ]
+    if result.get("note"):
+        lines.append(f"ملاحظة: {result['note']}")
+    if result.get("report"):
+        lines.append(f"التقرير: {result['report']}")
+    deps = result.get("deps") or {}
+    if deps.get("needed"):
+        lines.append("اعتماديات: " + ", ".join(deps["needed"]))
+    lines.append("ملفات المشروع:")
+    lines.append(result.get("files") or "(مفيش)")
+    if result.get("ok"):
+        lines.append("آخر مخرجات الاختبارات:")
+        lines.append((result.get("test_output") or "")[-1500:])
+    else:
+        lines.append("آخر فشل:")
+        lines.append((result.get("output") or result.get("note") or "")[-1500:])
+    return "\n".join(lines)
+
+
 # ── تعريف الأدوات للموديل ────────────────────────────────────────────────────
 TOOLS = [
     {
@@ -412,6 +453,26 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "build_project",
+            "description": (
+                "لمهمة برمجة على مستوى مشروع: يخطط ملفات المشروع، يكتبها كلها، يثبّت أي "
+                "اعتماديات، يشغّل الاختبارات، يصلح من الخطأ الحقيقي ويعيد لحد ما كل الاختبارات "
+                "تعدي، وبعدها يسلّم المشروع مع تقرير. بيرجع نجاح مؤكد بتشغيل فعلي أو لأ."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "request": {"type": "string", "description": "وصف المشروع المطلوب بالتفصيل"},
+                    "name": {"type": "string", "description": "اسم مجلد المشروع (اختياري)"},
+                    "max_rounds": {"type": "integer", "description": "أقصى دورات إصلاح، من 1 لـ 6"},
+                },
+                "required": ["request"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "web_search",
             "description": "بحث في الويب وإرجاع أهم النتائج والروابط.",
             "parameters": {
@@ -427,7 +488,7 @@ TOOLS = [
 ]
 
 # الأدوات اللي بتحتاج تأكيد قبل التنفيذ
-DANGEROUS = {"delete_file", "run_python", "build_and_test"}
+DANGEROUS = {"delete_file", "run_python", "build_and_test", "build_project"}
 
 # أدوات بتنتج ملفات، بترجع مساراتها للتقرير
 FILE_PRODUCERS = {"create_docx", "create_pptx", "create_pdf"}
@@ -443,6 +504,7 @@ HANDLERS = {
     "run_python": run_python,
     "web_search": web_search,
     "build_and_test": build_and_test,
+    "build_project": build_project,
 }
 
 
