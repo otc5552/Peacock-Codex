@@ -15,6 +15,7 @@ from ui.chat_area import ChatArea
 from ui.code_editor_tab import CodeEditorTab
 from ui.file_tools_tab import FileToolsTab
 from ui.input_box import InputBox
+from ui.agent_tab import AgentTab
 from ui.model_providers_tab import ModelProvidersTab
 from ui.sidebar import Sidebar
 from ui.styles import Theme
@@ -208,6 +209,9 @@ class MainWindow(QMainWindow):
 
         self.file_tools_tab = FileToolsTab()
         self.tab_widget.addTab(self.file_tools_tab, "الملفات")
+
+        self.agent_tab = AgentTab()
+        self.tab_widget.addTab(self.agent_tab, "الوكيل")
 
         self.model_providers_tab = ModelProvidersTab()
         self.model_providers_tab.provider_changed.connect(self.on_provider_changed)

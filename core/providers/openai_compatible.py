@@ -125,6 +125,53 @@ class OpenAICompatibleProvider(BaseProvider):
         except Exception:
             return f"❌ رد غير متوقع من {self.name}.\n{self._short(response)}"
 
+
+    # ── أدوات (tool calling) ────────────────────────────────────────────────
+    def chat_with_tools(self, messages, tools, model=None, timeout=DEFAULT_TIMEOUT):
+        """نداء واحد لموديل مع تعريف الأدوات. بيرجع dict فيه ok و message أو error."""
+        try:
+            import requests
+        except ImportError:
+            return {"ok": False, "error": "مكتبة requests مش متسطبة"}
+
+        if not self.is_configured():
+            return {"ok": False, "error": f"مفتاح {self.name} مش متظبط ({self.api_key_env})"}
+
+        model = model or self.default_model
+        if not model:
+            return {"ok": False, "error": f"مفيش موديل مختار لـ {self.name}"}
+
+        payload = {
+            "model": model,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "auto",
+            "stream": False,
+        }
+        try:
+            response = requests.post(
+                f"{self.base_url}/chat/completions",
+                headers=self._headers(),
+                json=payload,
+                timeout=timeout,
+            )
+        except requests.exceptions.Timeout:
+            return {"ok": False, "error": f"{self.name} ماردش في الوقت ({timeout} ثانية)"}
+        except requests.exceptions.ConnectionError:
+            return {"ok": False, "error": f"مفيش اتصال بـ {self.name}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+        if response.status_code >= 400:
+            return {
+                "ok": False,
+                "error": f"HTTP {response.status_code}: {self._short(response, 300)}",
+            }
+        try:
+            return {"ok": True, "message": response.json()["choices"][0]["message"]}
+        except Exception:
+            return {"ok": False, "error": f"رد غير متوقع: {self._short(response, 300)}"}
+
     @staticmethod
     def _short(response, limit=400):
         try:
