@@ -46,7 +46,8 @@ jobs:
             @("files", "ls"),
             @("memory", "add", "line written by the windows build smoke test", "--kind", "fact"),
             @("memory", "search", "--query", "smoke"),
-            @("config", "show")
+            @("config", "show"),
+            @("ui", "--size", "80x20")
           )
           foreach ($c in $checks) {
             & $cli @c

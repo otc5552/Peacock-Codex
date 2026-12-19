@@ -40,6 +40,7 @@ EPILOG = """أمثلة:
   peacock memory add "بحب الردود القصيرة" --kind preference
   peacock memory search "الردود"
   peacock remind add "أراجع التقرير" --in-minutes 15
+  peacock ui                                      # واجهة كاملة باللوجو
   peacock chat
   peacock config show --json
 """
@@ -150,6 +151,11 @@ def build_parser():
     chat = sub.add_parser("chat", help="وضع المحادثة التفاعلي")
     chat.add_argument("--model", default=None)
 
+    # ui
+    ui = sub.add_parser("ui", help="واجهة تيرمنال كاملة: اللوجو واللوحات والمحادثة")
+    ui.add_argument("--no-logo", action="store_true", help="من غير اللوجو")
+    ui.add_argument("--size", default=None, help="مقاس المعاينة لما المخرجات مش تيرمنال، مثال 120x30")
+
     # config
     config = sub.add_parser("config", help="حالة الإعداد والمزودين والتحديثات")
     config.add_argument("action", choices=["show", "providers", "update"])
@@ -169,6 +175,7 @@ HANDLERS = {
     "remind": ("peacock_cli.commands.assistant_cmd", "run"),
     "assistant": ("peacock_cli.commands.assistant_cmd", "run"),
     "chat": ("peacock_cli.commands.chat", "run"),
+    "ui": ("peacock_cli.commands.ui_cmd", "run"),
     "config": ("peacock_cli.commands.config_cmd", "run"),
 }
 
