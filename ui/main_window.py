@@ -394,7 +394,7 @@ class MainWindow(QMainWindow):
 
     def _show_active_provider(self):
         active = chat_providers.get_active()
-        provider = active.get("provider") or "ollama"
+        provider = active.get("provider") or chat_providers.DEFAULT_ACTIVE["provider"]
         model = active.get("model")
         self.status_label.setText(f"جاهز | {provider} · {model}" if model else f"جاهز | {provider}")
 

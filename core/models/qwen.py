@@ -1,11 +1,8 @@
-from core.models.ollama_client import OllamaClient
-
-
-client = OllamaClient()
+"""نداء الموديل للكود: على المزود النشط بدل أي موديل محلي."""
+from core.providers import llm
 
 
 def ask_qwen(prompt):
-
     strict_prompt = f"""
     أنت مهندس برمجيات احترافي.
 
@@ -23,19 +20,5 @@ def ask_qwen(prompt):
     {prompt}
     """
 
-    response = client.generate(
-        "qwen2.5-coder:14b",
-        strict_prompt
-    )
-
-    response = response.replace(
-        "```python",
-        ""
-    )
-
-    response = response.replace(
-        "```",
-        ""
-    )
-
-    return response.strip()
+    response = llm.generate(strict_prompt) or ""
+    return response.replace("```python", "").replace("```", "").strip()

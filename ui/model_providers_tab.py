@@ -66,7 +66,7 @@ class ModelProvidersTab(QWidget):
         title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY};")
         layout.addWidget(title)
 
-        hint = QLabel("Ollama محلي، أو مزود متوافق مع OpenAI: NVIDIA NIM أو OpenRouter أو OpenCode.")
+        hint = QLabel("مزود متوافق مع OpenAI: NVIDIA NIM (الأساسي) أو OpenRouter أو OpenCode.")
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Theme.TEXT_SECONDARY};")
         layout.addWidget(hint)
@@ -138,7 +138,7 @@ class ModelProvidersTab(QWidget):
         layout.addWidget(frame)
 
         active = chat_providers.get_active()
-        index = self.chat_provider.findText(active.get("provider") or "ollama")
+        index = self.chat_provider.findText(active.get("provider") or chat_providers.DEFAULT_ACTIVE["provider"])
         if index >= 0:
             self.chat_provider.setCurrentIndex(index)
         self._on_provider_selected(self.chat_provider.currentText())
@@ -151,7 +151,7 @@ class ModelProvidersTab(QWidget):
 
     def _on_provider_selected(self, provider_name):
         spec = chat_providers.provider_specs().get(provider_name) or {}
-        models = spec.get("models") or (["qwen2.5-coder:14b"] if provider_name == "ollama" else [])
+        models = spec.get("models") or []
         self.chat_model.clear()
         self.chat_model.addItems(models)
         if models:
@@ -159,9 +159,7 @@ class ModelProvidersTab(QWidget):
         self.chat_model_custom.clear()
 
         configured, env_name = chat_providers.key_status(provider_name)
-        if env_name is None:
-            self.chat_key_status.setText("Ollama محلي — مفيش مفتاح مطلوب")
-        elif configured:
+        if configured:
             self.chat_key_status.setText(f"متظبط من {env_name}")
         else:
             self.chat_key_status.setText(f"مش متظبط — حط المفتاح في {env_name}")
@@ -197,10 +195,7 @@ class ModelProvidersTab(QWidget):
             return
         self.output.append(f"اختبار {provider_name} / {model or 'الموديل الافتراضي'}...")
         try:
-            if provider_name == "ollama":
-                result = provider.generate("قول تمام بس", model or self.manager.ollama_model)
-            else:
-                result = provider.generate("قول تمام بس", model, timeout=90)
+            result = provider.generate("قول تمام بس", model, timeout=90)
         except Exception as exc:
             self.output.append(f"الاختبار فشل: {exc}")
             return

@@ -187,13 +187,6 @@ class AgentTab(QWidget):
             return
 
         name, provider, model = self.current_provider()
-        if name == "ollama":
-            self.append_line(
-                "error",
-                "الوكيل محتاج مزود بيدعم tool calling. اختار NVIDIA أو OpenRouter من تاب النماذج الأول.",
-            )
-            return
-
         self.append_line("step", f"المزود: {name} · الموديل: {model or 'الافتراضي'}")
         self.status.setText("شغال...")
         self.run_btn.setEnabled(False)

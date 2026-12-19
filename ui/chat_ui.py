@@ -297,7 +297,7 @@ class ChatUI(QWidget):
                     if widget:
                         widget.deleteLater()
             
-            error_msg = f"❌ خطأ: {str(e)}\n\n💡 الحل: تأكد من تشغيل ollama:\nollama serve"
+            error_msg = f"❌ خطأ: {str(e)}\n\n💡 الحل: تأكد من المفتاح والمزود في تاب النماذج."
             self._add_message(error_msg, "error")
         
         # إعادة التمدد

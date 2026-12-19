@@ -53,7 +53,7 @@ DEFAULT_PROVIDERS = {
     },
 }
 
-DEFAULT_ACTIVE = {"provider": "ollama", "model": None}
+DEFAULT_ACTIVE = {"provider": "nvidia", "model": None}
 
 
 def _read_file():
@@ -87,8 +87,8 @@ def load_config():
         active["provider"] = saved_active["provider"]
     if saved_active.get("model"):
         active["model"] = saved_active["model"]
-    if active["provider"] not in providers and active["provider"] != "ollama":
-        active["provider"] = "ollama"
+    if active["provider"] not in providers:
+        active["provider"] = DEFAULT_ACTIVE["provider"]
 
     return {"active": active, "providers": providers}
 

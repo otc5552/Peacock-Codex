@@ -116,8 +116,8 @@ class MultiModelWorker(QThread):
     @staticmethod
     def _friendly_error(exc):
         message = str(exc)
-        if "ollama" in message.lower():
-            return "تعذر الاتصال بـ Ollama. شغل Ollama وتأكد أن النماذج المحلية مثبتة ثم حاول مرة أخرى."
+        if "مفتاح" in message or "api key" in message.lower() or "401" in message:
+            return "المزود مش متظبط. راجع المفتاح في تاب النماذج (NVIDIA أو OpenRouter)."
         return f"حدث خطأ أثناء تشغيل النموذج: {message}"
 
     def _with_history(self, prompt):

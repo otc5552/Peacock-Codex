@@ -5,34 +5,22 @@ from typing import Optional
 
 from core.model_execution.execution_engine import ModelExecutionEngine
 
-from core.model_execution.ollama_runtime import OllamaRuntime
 from core.intent import IntentClassifier
 from core.media import MediaGenerationService
 from core.search import WebSearchService
 from core.memory.memory import Memory
 
-
 router = APIRouter()
-
 
 engine = ModelExecutionEngine()
 
-
-engine.pool.register(
-
-    "ollama",
-
-    OllamaRuntime()
-)
 memory_store = Memory()
-
 
 class ChatRequest(BaseModel):
 
     message: str
     session_id: Optional[str] = None
     model: Optional[str] = None
-
 
 @router.post("/chat")
 def chat(request: ChatRequest):
@@ -63,24 +51,21 @@ def chat(request: ChatRequest):
             return {"response": response, "intent": intent.action, "result": result, "session_id": session_id}
 
         # الموديل اللي المستخدم اختاره في الواجهة، وإلا النشط في الإعدادات
-        try:
-            from core.providers import chat_providers
+        from core.providers import chat_providers
 
+        try:
             active = chat_providers.get_active() or {}
         except Exception:
             active = {}
-        provider_id = active.get("provider") or "ollama"
-        model_id = (request.model or "").strip() or active.get("model") or "qwen2.5:7b"
-        if provider_id == "ollama":
-            response = engine.generate("ollama", history_prompt, model_id)
-        else:
-            from core.providers.provider_manager import ProviderManager
+        provider_id = active.get("provider") or chat_providers.DEFAULT_ACTIVE["provider"]
+        model_id = (request.model or "").strip() or active.get("model")
+        from core.providers.provider_manager import ProviderManager
 
-            manager = ProviderManager()
-            provider = manager.providers.get(provider_id)
-            if provider is None:
-                raise RuntimeError(f"المزود النشط مش معروف: {provider_id}")
-            response = provider.generate(history_prompt, model=model_id)
+        manager = ProviderManager()
+        provider = manager.providers.get(provider_id)
+        if provider is None:
+            raise RuntimeError(f"المزود النشط مش معروف: {provider_id}")
+        response = provider.generate(history_prompt, model=model_id)
 
         memory_store.save_message(session_id, "assistant", response)
         return {
@@ -98,7 +83,6 @@ def chat(request: ChatRequest):
 
             "error": f"حصل خطأ أثناء تنفيذ الطلب: {type(e).__name__}"
         }
-
 
 def _with_history(prompt, history):
     turns = []

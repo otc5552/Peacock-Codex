@@ -1,47 +1,17 @@
-
-from core.models.ollama_client import OllamaClient
-
+"""أنماط الطلب: نفس الواجهة، والموديل هو المزود النشط."""
 from core.prompts.modes import QWEN_MODES
-
-
-client = OllamaClient()
+from core.providers import llm
 
 
 class QwenModes:
 
-    def ask(
-        self,
-        mode,
-        prompt
-    ):
-
-        system_prompt = QWEN_MODES.get(
-            mode,
-            ""
-        )
-
+    def ask(self, mode, prompt):
+        system_prompt = QWEN_MODES.get(mode, "")
         final_prompt = f"""
         {system_prompt}
 
         User Request:
         {prompt}
         """
-
-        response = client.generate(
-
-            "qwen2.5-coder:14b",
-
-            final_prompt
-        )
-
-        response = response.replace(
-            "```python",
-            ""
-        )
-
-        response = response.replace(
-            "```",
-            ""
-        )
-
-        return response.strip()
+        response = llm.generate(final_prompt) or ""
+        return response.replace("```python", "").replace("```", "").strip()

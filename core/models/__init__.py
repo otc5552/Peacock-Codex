@@ -1,3 +1,3 @@
 """Models Module - النماذج والموجهات الذكية"""
 
-__all__ = ['Router', 'OllamaClient', 'qwen', 'deepseek']
+__all__ = ['Router', 'qwen', 'deepseek']
