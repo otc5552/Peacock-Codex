@@ -53,25 +53,36 @@ class AgentLoop:
 
         # كلام عادي: رد مباشر من غير ما نحمّل الموديل تعريفات الأدوات كلها.
         if intent in CHAT_ONLY and decision.mode == "llm":
-            reply = self._plain_reply(str(task))
+            ok, reply = self._plain_reply(str(task))
             self.memory.add("user", str(task))
             self.memory.add("assistant", reply)
-            return {"ok": True, "final": reply, "steps": [], "artifacts": [], "route": decision.mode}
+            return {"ok": ok, "final": reply, "steps": [], "artifacts": [], "route": decision.mode}
 
+        agent_tools.set_context(self.provider, self.model, self.on_event, confirm=self.confirm)
+        try:
+            return self._run_tools(task, steps=[])
+        finally:
+            agent_tools.set_context(None, None, None, confirm=None)
+
+    def _run_tools(self, task, steps):
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": str(task)},
         ]
-        agent_tools.set_context(self.provider, self.model, self.on_event, confirm=self.confirm)
-        steps = []
         artifacts = []
         final_text = ""
 
         for step_index in range(1, self.max_steps + 1):
             self._emit(steps, "step", f"لفة {step_index}: ببعت الطلب للموديل")
 
-            response = self.provider.chat_with_tools(messages, agent_tools.TOOLS, self.model)
-            if not response.get("ok"):
+            try:
+                response = self.provider.chat_with_tools(messages, agent_tools.TOOLS, self.model)
+            except Exception as exc:
+                message = f"الموديل فشل: {type(exc).__name__}: {exc}"
+                self._emit(steps, "error", message)
+                return {"ok": False, "final": message, "steps": steps, "artifacts": artifacts}
+            if not isinstance(response, dict) or not response.get("ok"):
+                response = response if isinstance(response, dict) else {}
                 message = f"الموديل رجع خطأ: {response.get('error')}"
                 self._emit(steps, "error", message)
                 return {"ok": False, "final": message, "steps": steps, "artifacts": artifacts}
@@ -81,7 +92,12 @@ class AgentLoop:
 
             if not tool_calls:
                 final_text = (message.get("content") or "").strip()
-                self._emit(steps, "final", final_text or "الموديل خلص من غير رد نصي.")
+                if not final_text:
+                    note = "الموديل خلص من غير رد نصي، فمش هعتبر المهمة ناجحة."
+                    self._emit(steps, "error", note)
+                    return {"ok": False, "final": note, "steps": steps,
+                            "artifacts": artifacts}
+                self._emit(steps, "final", final_text)
                 return {"ok": True, "final": final_text, "steps": steps, "artifacts": artifacts}
 
             messages.append({
@@ -119,11 +135,13 @@ class AgentLoop:
                 result = agent_tools.execute(name, args)
                 self._emit(steps, "result", str(result)[:500])
 
-                if name in agent_tools.FILE_PRODUCERS:
+                if name in agent_tools.FILE_PRODUCERS or name == "write_file":
                     path = str(args.get("path") or "").strip()
-                    if path:
+                    if path and "فشل" not in str(result):
                         try:
-                            artifacts.append(str(agent_tools.resolve_path(path)))
+                            resolved = agent_tools.resolve_path(path)
+                            if resolved.is_file() and str(resolved) not in artifacts:
+                                artifacts.append(str(resolved))
                         except Exception:
                             pass
 
@@ -139,21 +157,31 @@ class AgentLoop:
         return {"ok": False, "final": message, "steps": steps, "artifacts": artifacts}
 
     def _plain_reply(self, task):
-        """رد مباشر من غير أدوات، للمحادثة العادية."""
+        """بيرجع (ok, text): خطأ المزود أو الرد الفاضي مش نجاح."""
         self._emit([], "step", "رد مباشر من غير أدوات")
-        response = self.provider.chat_with_tools(
-            [{"role": "system", "content": SYSTEM_PROMPT},
-             {"role": "user", "content": task}],
-            [],
-            self.model,
-        )
-        if not response.get("ok"):
-            message = f"الموديل رجع خطأ: {response.get('error')}"
+        try:
+            response = self.provider.chat_with_tools(
+                [{"role": "system", "content": SYSTEM_PROMPT},
+                 {"role": "user", "content": task}],
+                [],
+                self.model,
+            )
+        except Exception as exc:
+            message = f"الموديل فشل: {type(exc).__name__}: {exc}"
             self._emit([], "error", message)
-            return message
+            return False, message
+        if not isinstance(response, dict) or not response.get("ok"):
+            error = (response or {}).get("error") if isinstance(response, dict) else None
+            message = f"الموديل رجع خطأ: {error or 'رد غير متوقع'}"
+            self._emit([], "error", message)
+            return False, message
         text = ((response.get("message") or {}).get("content") or "").strip()
-        self._emit([], "final", text or "(مفيش رد)")
-        return text
+        if not text:
+            message = "الموديل رجع رد فاضي."
+            self._emit([], "error", message)
+            return False, message
+        self._emit([], "final", text)
+        return True, text
 
     def _emit(self, steps, kind, text):
         entry = {"kind": kind, "text": str(text)}

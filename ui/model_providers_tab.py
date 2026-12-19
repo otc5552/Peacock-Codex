@@ -196,10 +196,14 @@ class ModelProvidersTab(QWidget):
             self.output.append("المزود مش موجود.")
             return
         self.output.append(f"اختبار {provider_name} / {model or 'الموديل الافتراضي'}...")
-        if provider_name == "ollama":
-            result = provider.generate("قول تمام بس", model or self.manager.ollama_model)
-        else:
-            result = provider.generate("قول تمام بس", model, timeout=90)
+        try:
+            if provider_name == "ollama":
+                result = provider.generate("قول تمام بس", model or self.manager.ollama_model)
+            else:
+                result = provider.generate("قول تمام بس", model, timeout=90)
+        except Exception as exc:
+            self.output.append(f"الاختبار فشل: {exc}")
+            return
         self.output.append(f"النتيجة:\n{str(result)[:600]}")
 
     def use_provider(self):

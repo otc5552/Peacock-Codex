@@ -200,6 +200,11 @@ def _clean_content(text):
     return text.strip() + "\n"
 
 
+def _is_test_path(path):
+    name = Path(str(path or "")).name
+    return name.startswith("test_") and name.endswith(".py") or name.endswith("_test.py")
+
+
 def _safe_rel(raw):
     """مسار نسبي آمن جوه المشروع."""
     text = str(raw or "").strip().replace("\\", "/").lstrip("/")
@@ -222,16 +227,24 @@ class ProjectSession:
         base = agent_tools.workspace()
         if not plan:
             self._emit("step", "بخطط ملفات المشروع")
-            plan = self.plan_request(request, name)
-        if not plan or not plan.get("files"):
+            try:
+                plan = self.plan_request(request, name)
+            except Exception as exc:
+                self._emit("error", f"التخطيط فشل: {exc}")
+                return {"ok": False, "note": f"التخطيط فشل: {exc}", "rounds": []}
+        if not isinstance(plan, dict) or not isinstance(plan.get("files"), list) \
+                or not plan.get("files"):
             self._emit("error", "الموديل مارجعش خطة ملفات مفهومة.")
             return {"ok": False, "note": "مفيش خطة مشروع.", "rounds": []}
 
         project_name = _safe_rel(plan.get("project") or name or "project") or "project"
         project_dir = agent_tools.resolve_path(project_name)
         project_dir.mkdir(parents=True, exist_ok=True)
-        files = [( _safe_rel(item.get("path")), str(item.get("purpose") or ""))
-                 for item in plan["files"] if _safe_rel(item.get("path"))]
+        files = [(_safe_rel(item.get("path")), str(item.get("purpose") or ""))
+                 for item in plan["files"]
+                 if isinstance(item, dict) and _safe_rel(item.get("path"))]
+        if not files:
+            return {"ok": False, "note": "خطة المشروع من غير ملفات صالحة.", "rounds": []}
         self._emit("plan", f"{project_dir.name}: " + ", ".join(path for path, _ in files))
 
         rounds = []
@@ -241,6 +254,17 @@ class ProjectSession:
             self._emit("verify", f"ناقص {len(missing)} ملف، هكتبهم واحد واحد: "
                                  + ", ".join(path for path, _ in missing))
             self._write_files(project_dir, request, plan, missing, round_no=1)
+        still_missing = [
+            path for path, _purpose in files
+            if not (project_dir / path).is_file()
+            or ((project_dir / path).stat().st_size == 0
+                and Path(path).name != "__init__.py")
+        ]
+        if still_missing:
+            self._emit("error", "ملفات مخططة ما اتكتبتش: " + ", ".join(still_missing))
+            return {"ok": False, "note": "ملفات مخططة ناقصة: " + ", ".join(still_missing),
+                    "project": str(project_dir), "rounds": rounds,
+                    "files": self._listing(project_dir)}
         deps = self._install_deps(project_dir, request)
 
         for round_no in range(1, self.max_rounds + 1):
@@ -292,13 +316,20 @@ class ProjectSession:
         plan_text = json.dumps(plan, ensure_ascii=False, indent=1)[:2000]
         prompt = ALL_FILES_PROMPT.format(request=request, plan=plan_text)
         self._emit("write", f"بطلب كل ملفات المشروع في نداء واحد ({len(files)} ملف)")
-        raw = self.provider.generate(prompt, self.model, timeout=300)
+        try:
+            raw = self.provider.generate(prompt, self.model, timeout=300)
+        except Exception as exc:
+            self._emit("error", f"كتابة الملفات فشلت: {exc}")
+            return []
+        planned = {path for path, _purpose in files}
         written = []
         for match in FILE_MARK.finditer(raw or ""):
             path = _safe_rel(match.group(1))
             body = match.group(2)
             content = _file_content(body)
-            if not path or not content.strip():
+            if path not in planned or not content.strip():
+                if path:
+                    self._emit("verify", f"تجاهلت ملف برة الخطة: {path}")
                 continue
             target = project_dir / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -319,7 +350,11 @@ class ProjectSession:
                 request=request, plan=plan_text, path=path, purpose=purpose,
                 existing="(ملف جديد)",
             )
-            raw = self.provider.generate(prompt, self.model, timeout=180)
+            try:
+                raw = self.provider.generate(prompt, self.model, timeout=180)
+            except Exception as exc:
+                self._emit("error", f"كتابة {path} فشلت: {exc}")
+                continue
             content = _file_content(raw)
             if not content.strip():
                 self._emit("error", f"الموديل رجع {path} فاضي")
@@ -332,13 +367,21 @@ class ProjectSession:
         listing = self._listing(project_dir)
         prompt = TESTS_PROMPT.format(request=request, listing=listing,
                                      files=self._file_dump(project_dir, limit=4000))
-        raw = self.provider.generate(prompt, self.model, timeout=180)
+        try:
+            raw = self.provider.generate(prompt, self.model, timeout=180)
+        except Exception as exc:
+            self._emit("error", f"كتابة الاختبارات فشلت: {exc}")
+            return
         data = _json_from(raw) or {}
         written = 0
         for item in data.get("files") or []:
+            if not isinstance(item, dict):
+                continue
             path = _safe_rel(item.get("path"))
             content = _clean_content(item.get("content"))
-            if not path or not content.strip():
+            if not _is_test_path(path) or not content.strip():
+                if path:
+                    self._emit("verify", f"تجاهلت ملف مش اختبار في مرحلة الاختبارات: {path}")
                 continue
             target = project_dir / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -426,42 +469,39 @@ class ProjectSession:
         return env
 
     def _run_tests(self, project_dir, test_files):
-        command = [sys.executable, "-m", "unittest", "discover", "-s", ".", "-p", "test_*.py", "-v"]
-        started = time.time()
-        try:
-            result = subprocess.run(command, cwd=str(project_dir), capture_output=True,
-                                    text=True, timeout=self.timeout, env=self._env(project_dir))
-        except subprocess.TimeoutExpired:
-            return 124, f"الاختبارات عدّت {self.timeout} ثانية واتوقفت.", " ".join(command[1:])
-        output = ((result.stdout or "") + ("\n" + result.stderr if result.stderr else "")).strip()
-        elapsed = time.time() - started
-        shown = " ".join(command[1:])
-        self._emit("result", f"({elapsed:.1f} ثانية)\n{output[-1200:] or '(مفيش مخرجات)'}")
-
-        if result.returncode == 0 and re.search(r"Ran 0 tests", output):
-            self._emit("verify", "الاكتشاف مالاقاش اختبارات، هشغّل ملفات الاختبار مباشرة")
-            return self._run_test_files(project_dir, test_files)
-        return result.returncode, output, shown
-
-    def _run_test_files(self, project_dir, test_files):
-        combined = []
-        code = 0
-        for name in test_files:
-            command = [sys.executable, name]
+        outputs = []
+        total_ran = 0
+        worst_code = 0
+        commands = []
+        for pattern in ("test_*.py", "*_test.py"):
+            command = [sys.executable, "-m", "unittest", "discover", "-s", ".",
+                       "-p", pattern, "-v"]
+            commands.append(" ".join(command[1:]))
+            started = time.time()
             try:
                 result = subprocess.run(command, cwd=str(project_dir), capture_output=True,
-                                        text=True, timeout=self.timeout, env=self._env(project_dir))
+                                        text=True, timeout=self.timeout,
+                                        env=self._env(project_dir))
             except subprocess.TimeoutExpired:
-                combined.append(f"{name}: عدّى {self.timeout} ثانية واتوقف")
-                code = 124
-                continue
-            out = ((result.stdout or "") + ("\n" + result.stderr if result.stderr else "")).strip()
-            combined.append(f"$ python {name}\n{out}")
-            if result.returncode != 0 and code == 0:
-                code = result.returncode
-        output = "\n\n".join(combined)
-        self._emit("result", output[-1200:] or "(مفيش مخرجات)")
-        return code, output, "python " + " ".join(test_files)
+                outputs.append(f"{pattern}: الاختبارات عدّت {self.timeout} ثانية واتوقفت.")
+                return 124, "\n\n".join(outputs), " ; ".join(commands)
+            output = ((result.stdout or "") + ("\n" + result.stderr if result.stderr else "")).strip()
+            elapsed = time.time() - started
+            self._emit("result", f"({elapsed:.1f} ثانية)\n{output[-1200:] or '(مفيش مخرجات)'}")
+            match = re.search(r"Ran (\d+) tests?", output)
+            ran = int(match.group(1)) if match else 0
+            total_ran += ran
+            if output:
+                outputs.append(output)
+            if result.returncode != 0 and ran > 0 and worst_code == 0:
+                worst_code = result.returncode
+            elif result.returncode != 0 and ran == 0 and "ImportError" in output:
+                worst_code = result.returncode
+        combined = "\n\n".join(outputs)
+        if total_ran == 0:
+            self._emit("verify", "مفيش أي اختبار اتنفذ فعليًا، فدي مش نتيجة نجاح.")
+            return 1, combined + "\nمفيش اختبارات اتنفذت (Ran 0).", " ; ".join(commands)
+        return worst_code, combined, " ; ".join(commands)
 
     # ── الإصلاح ──────────────────────────────────────────────────────────────
     def _repair(self, project_dir, request, command, exit_code, output):
@@ -470,29 +510,45 @@ class ProjectSession:
             exit_code=exit_code, output=output[-6000:],
             files=self._file_dump(project_dir, limit=9000),
         )
-        raw = self.provider.generate(prompt, self.model, timeout=240)
+        try:
+            raw = self.provider.generate(prompt, self.model, timeout=240)
+        except Exception as exc:
+            self._emit("error", f"الإصلاح فشل: {exc}")
+            return False
         data = _json_from(raw) or {}
         changes = data.get("files") or []
         if not changes:
             self._emit("error", "الموديل مارجعش تعديلات مفهومة.")
             return False
+        applied = 0
         for item in changes:
+            if not isinstance(item, dict):
+                continue
             path = _safe_rel(item.get("path"))
             content = _clean_content(item.get("content"))
             if not path or not content.strip():
                 continue
+            if _is_test_path(path):
+                # الإصلاح ما يعدّلش الاختبارات اللي بتحكم عليه
+                self._emit("verify", f"رفضت تعديل ملف اختبار في الإصلاح: {path}")
+                continue
             target = project_dir / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
+            applied += 1
             self._emit("write", f"عدّلت {path} ({len(content.splitlines())} سطر)")
-        return True
+        return applied > 0
 
     # ── التسليم ──────────────────────────────────────────────────────────────
     def _finish(self, project_dir, request, test_output, rounds, deps):
         self._emit("report", "بكتب تقرير المشروع")
         prompt = REPORT_PROMPT.format(request=request, listing=self._listing(project_dir),
                                       test_output=test_output[-3000:])
-        raw = self.provider.generate(prompt, self.model, timeout=180)
+        try:
+            raw = self.provider.generate(prompt, self.model, timeout=180)
+        except Exception as exc:
+            raw = ""
+            self._emit("error", f"كتابة التقرير فشلت: {exc}")
         report = (raw or "").strip()
         if not report:
             report = "## اللي اتبنى\n(التقرير فشل)\n"

@@ -44,6 +44,9 @@ class ModelExecutionEngine:
                 self.pool
             )
 
+        if not provider:
+            raise RuntimeError("مفيش مزود نموذج متسجل")
+
         prompt = self.tokens.limit(
             prompt
         )

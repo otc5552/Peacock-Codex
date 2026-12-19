@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from xml.sax.saxutils import escape as _xml_escape
 
 def _default_workspace():
     """مجلد العمل الافتراضي. لو المستخدم عنده مجلد النسخة القديمة بنستخدمه
@@ -126,13 +127,13 @@ def create_pdf(path: str, title: str, paragraphs=None, bullets=None) -> str:
     styles = getSampleStyleSheet()
     story = []
     if title:
-        story.append(Paragraph(str(title), styles["Title"]))
+        story.append(Paragraph(_xml_escape(str(title)), styles["Title"]))
         story.append(Spacer(1, 0.4 * cm))
     for paragraph in _as_list(paragraphs):
-        story.append(Paragraph(str(paragraph), styles["BodyText"]))
+        story.append(Paragraph(_xml_escape(str(paragraph)), styles["BodyText"]))
         story.append(Spacer(1, 0.2 * cm))
     for bullet in _as_list(bullets):
-        story.append(Paragraph(f"• {bullet}", styles["BodyText"]))
+        story.append(Paragraph(_xml_escape(f"• {bullet}"), styles["BodyText"]))
     SimpleDocTemplate(str(target), pagesize=A4, title=str(title or "")).build(story)
     return f"تم إنشاء ملف PDF: {target} ({target.stat().st_size} بايت)"
 
@@ -167,8 +168,11 @@ def list_dir(path: str = ".") -> str:
     if not target.is_dir():
         return f"ده ملف مش مجلد: {target}"
     lines = []
-    for entry in sorted(target.iterdir(), key=lambda item: (item.is_file(), item.name)):
-        kind = "مجلد" if entry.is_dir() else f"{entry.stat().st_size} بايت"
+    for entry in sorted(target.iterdir(), key=lambda item: item.name):
+        try:
+            kind = "مجلد" if entry.is_dir() else f"{entry.stat().st_size} بايت"
+        except OSError:
+            kind = "رابط مكسور أو غير مقروء"
         lines.append(f"{entry.name}  ({kind})")
     return _short("\n".join(lines) or "المجلد فاضي.")
 
@@ -198,13 +202,15 @@ def run_python(code: str, timeout: int = 60) -> str:
         )
         output = (result.stdout or "").strip()
         error = (result.stderr or "").strip()
-        parts = []
+        parts = [f"كود الخروج: {result.returncode}"]
+        if result.returncode != 0:
+            parts.append("التنفيذ فشل.")
         if output:
             parts.append(f"stdout:\n{output}")
         if error:
             parts.append(f"stderr:\n{error}")
-        if not parts:
-            parts.append("تم التنفيذ من غير أي مخرجات.")
+        if not output and not error:
+            parts.append("من غير أي مخرجات.")
         return _short("\n".join(parts))
     except subprocess.TimeoutExpired:
         return f"الكود عدّى {timeout} ثانية واتوقف."
@@ -328,7 +334,7 @@ def translate_text(text: str, target: str = "ar") -> str:
     try:
         result = translate(text, target=target, provider=provider,
                            model=AGENT_CONTEXT.get("model"))
-    except ValueError as exc:
+    except Exception as exc:
         return f"الترجمة فشلت: {exc}"
     return f"ترجمة ({target}):\n{result}"
 
