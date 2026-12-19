@@ -294,6 +294,12 @@ class UpdaterUiTests(unittest.TestCase):
             box = FakeMessageBox.last
             self.assertIn("v2.0.1-windows", box.text)
             self.assertIn("2.0.0", box.text)
+            # كل رقم إصدار معزول باتجاهه، وفي سطر لوحده، ومفيش أقواس حواليه
+            self.assertIn("\u2066v2.0.1-windows\u2069", box.text)
+            self.assertIn("\u20662.0.0\u2069", box.text)
+            self.assertNotIn("(", box.text)
+            self.assertNotIn(")", box.text)
+            self.assertEqual(len(box.text.split("\n")), 2)
             self.assertIn("أول إصلاح", box.info)
             self.assertIn("حدّث الآن", box.by_role["accept"][0])
             self.assertIn("لاحقًا", box.by_role["reject"][0])

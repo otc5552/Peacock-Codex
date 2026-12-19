@@ -363,7 +363,11 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle("تحديث Peacock Codex")
         box.setIcon(QMessageBox.Information)
-        box.setText(f"في إصدار أحدث: {info.get('latest')} (عندك {info.get('current')}).")
+        # أرقام الإصدارات بين علامتي عزل اتجاه (LRI…PDI) عشان كل رقم يترسم
+        # بحروفه صح جوه سطر عربي، والأقواس ما تقلبش ترتيبها.
+        latest = f"\u2066{info.get('latest')}\u2069"
+        current = f"\u2066{info.get('current')}\u2069"
+        box.setText(f"في إصدار أحدث: {latest}\nعندك دلوقتي: {current}")
         notes = (info.get("notes") or "").strip()
         if notes:
             box.setInformativeText("اللي اتغير:\n" + notes[:1200])
