@@ -86,6 +86,17 @@ class TestCliStartsLikeTheFrozenExe(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace")[:600])
         self.assertIn(b"Peacock Codex", result.stdout)
 
+    def test_printing_emoji_does_not_crash_on_a_legacy_codepage(self):
+        """ده كان بيكسر بناء ويندوز: core.multi_agent بيطبع رموز تعبيرية على stdout بـ cp1252."""
+        env = self._env()
+        env["PYTHONIOENCODING"] = "cp1252"
+        result = subprocess.run(
+            [sys.executable, "-c", "import core; print('\\U0001f9e0 Planner Phase')"],
+            cwd=str(ROOT), env=env, capture_output=True, timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace")[:600])
+        self.assertIn("Planner Phase".encode("utf-8"), result.stdout)
+
     def test_help_survives_a_legacy_codepage_stdout(self):
         # على ويندوز الـ pipe/الملف بيبقى بترميز النظام؛ لازم العربي ما يوقعش الأمر
         env = self._env()
