@@ -119,6 +119,13 @@ class FileToolsTab(QWidget):
         if not self.current_file:
             QMessageBox.information(self, "تنبيه", "ارفع ملفاً نصياً أولاً قبل الحفظ.")
             return
+        if self.current_file.lower().endswith((".docx", ".pptx", ".pdf")):
+            # دي معاينة نصية بس: كتابتها فوق الأصل بتبوّظ المستند
+            QMessageBox.warning(
+                self, "تنبيه",
+                "ده مستند Word/PowerPoint/PDF، والمعروض معاينة نصية بس. "
+                "الحفظ فوق الأصل هيبوّظه، فاستخدم أزرار إنشاء مستند جديد بدل كده.")
+            return
         result = Tools.edit_text_file(self.current_file, content=self.content_edit.toPlainText())
         self._show_result(result)
 
@@ -127,7 +134,9 @@ class FileToolsTab(QWidget):
         if not paths:
             return
         output, _ = QFileDialog.getSaveFileName(self, "حفظ ملف ZIP", "archive.zip", "ZIP (*.zip)")
-        result = Tools.compress(paths, output or None)
+        if not output:
+            return  # إلغاء الحوار = إلغاء العملية
+        result = Tools.compress(paths, output)
         self._show_result(result)
 
     def compress_folder(self):
@@ -135,7 +144,9 @@ class FileToolsTab(QWidget):
         if not folder:
             return
         output, _ = QFileDialog.getSaveFileName(self, "حفظ ملف ZIP", "folder.zip", "ZIP (*.zip)")
-        result = Tools.compress([folder], output or None)
+        if not output:
+            return
+        result = Tools.compress([folder], output)
         self._show_result(result)
 
     def extract_archive(self):
@@ -148,7 +159,9 @@ class FileToolsTab(QWidget):
         if not archive:
             return
         target = QFileDialog.getExistingDirectory(self, "اختر مجلد فك الضغط")
-        result = Tools.extract(archive, target or None)
+        if not target:
+            return
+        result = Tools.extract(archive, target)
         self._show_result(result)
 
     def _show_result(self, result):

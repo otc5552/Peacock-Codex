@@ -3,7 +3,7 @@ import uuid
 import html
 from datetime import datetime
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont, QIcon
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStatusBar, QTabWidget, QVBoxLayout, QWidget
 
@@ -24,6 +24,9 @@ from ui.styles import Theme
 
 
 class MainWindow(QMainWindow):
+    # إشارة عشان نتيجة فحص التحديثات توصل لخيط الواجهة، مش تتلمس من الخلفية
+    update_available = pyqtSignal(str)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Peacock Codex V2")
@@ -36,11 +39,14 @@ class MainWindow(QMainWindow):
         self.thinking_bubble = None
         self.last_code = None
         self.worker = None
+        self._pending_session_id = None
+        self.tray_menu = None
 
         self._apply_branding()
 
         self.setup_ui()
         self._build_tray()
+        self.update_available.connect(self._show_update_notice)
         self._check_updates_async()
 
     def _apply_branding(self):
@@ -271,7 +277,9 @@ class MainWindow(QMainWindow):
             return
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         self.tray.setToolTip("Peacock Codex V2 — المساعد شغال")
-        menu = QMenu()
+        # مرجع محفوظ: من غيره القائمة ممكن تتجمع وتختفي من شريط النظام
+        self.tray_menu = QMenu()
+        menu = self.tray_menu
         show_action = menu.addAction("افتح النافذة")
         show_action.triggered.connect(self.showNormal)
         hide_action = menu.addAction("اخفي في شريط النظام")
@@ -297,16 +305,45 @@ class MainWindow(QMainWindow):
                 info = updates.check()
             except Exception:
                 return
-            if info.get("update_available") and getattr(self, "tray", None):
-                try:
-                    self.tray.showMessage(
-                        "في إصدار أحدث من Peacock Codex",
-                        f"{info['latest']} متاح. بياناتك محفوظة ومش هتتأثر.",
-                        self.windowIcon(), 8000)
-                except Exception:
-                    pass
+            if info.get("update_available"):
+                # عناصر الواجهة بتتلمس من خيط الواجهة بس
+                self.update_available.emit(str(info.get("latest") or ""))
 
         threading.Thread(target=worker, name="peacock-update-check", daemon=True).start()
+
+    def _show_update_notice(self, latest):
+        if getattr(self, "tray", None):
+            self.tray.showMessage(
+                "في إصدار أحدث من Peacock Codex",
+                f"{latest} متاح. بياناتك محفوظة ومش هتتأثر.",
+                self.windowIcon(), 8000)
+        else:
+            self.status_bar.showMessage(f"في إصدار أحدث متاح: {latest}")
+
+    def _running_workers(self):
+        workers = []
+        for worker in (getattr(self, "worker", None),
+                       getattr(getattr(self, "agent_tab", None), "worker", None),
+                       getattr(getattr(self, "assistant_tab", None), "worker", None)):
+            if worker is not None and worker.isRunning():
+                workers.append(worker)
+        return workers
+
+    def _confirm_quit_with_workers(self):
+        workers = self._running_workers()
+        if not workers:
+            return True
+        from PyQt5.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            self, "في شغل شغال",
+            "في مهمة لسه شغالة. الخروج دلوقتي ممكن يقطعها. تخرج برضه؟",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return False
+        for worker in workers:
+            worker.wait(3000)
+        return True
 
     def _run_selfcheck(self):
         """يفحص الشاشة والماوس والكيبورد والنوافذ وPowerShell وشريط النظام ويوري النتيجة."""
@@ -332,6 +369,8 @@ class MainWindow(QMainWindow):
             self.raise_()
 
     def _quit_app(self):
+        if not self._confirm_quit_with_workers():
+            return
         try:
             if getattr(self, "assistant_tab", None) and self.assistant_tab.assistant:
                 self.assistant_tab.assistant.stop_scheduler()
@@ -348,6 +387,9 @@ class MainWindow(QMainWindow):
             self.tray.showMessage("Peacock Codex V2", "شغال في شريط النظام، والتذكيرات لسه بتشتغل.",
                                   self.windowIcon(), 4000)
             return
+        if not self._confirm_quit_with_workers():
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def _show_active_provider(self):
@@ -363,6 +405,7 @@ class MainWindow(QMainWindow):
         if self.input_box.is_processing:
             return
 
+        self._pending_session_id = self.session_id
         self.chat_area.add_message("أنت", text, is_user=True)
         self.memory.save_message(self.session_id, "user", text)
         self.sidebar.update_session_name(self.session_id, text[:34] or "محادثة")
@@ -390,6 +433,10 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(message)
 
     def handle_response(self, response_type, content):
+        # الرد بيتحفظ في المحادثة اللي اتبعت منها، حتى لو المستخدم بدّل أثناء التفكير
+        origin_session = self._pending_session_id or self.session_id
+        self._pending_session_id = None
+        still_current = origin_session == self.session_id
         if self.thinking_bubble:
             self.chat_area.remove_thinking(self.thinking_bubble)
             self.thinking_bubble = None
@@ -397,27 +444,31 @@ class MainWindow(QMainWindow):
         if response_type == "code":
             self.last_code = content
             path = Tools.save_project(content, "project")
-            self.chat_area.add_message(
-                "Peacock Codex V2",
-                (
-                    "<b>تم بناء المشروع وحفظه.</b><br><br>"
-                    f"<b>المسار:</b> <code>{path}</code><br><br>"
-                    "تم تحميل الكود تلقائياً في محرر الأكواد حتى تراجعه أو تشغله."
-                ),
-                is_user=False,
-            )
-            self.code_editor_tab.set_code(content)
+            if still_current:
+                self.chat_area.add_message(
+                    "Peacock Codex V2",
+                    (
+                        "<b>تم بناء المشروع وحفظه.</b><br><br>"
+                        f"<b>المسار:</b> <code>{path}</code><br><br>"
+                        "تم تحميل الكود تلقائياً في محرر الأكواد حتى تراجعه أو تشغله."
+                    ),
+                    is_user=False,
+                )
+            if still_current:
+                self.code_editor_tab.set_code(content)
             self.memory.save_project(f"مشروع {datetime.now().strftime('%H:%M')}", {"path": path})
         elif response_type == "error":
-            self.chat_area.add_message("خطأ", content, is_user=False)
+            if still_current:
+                self.chat_area.add_message("خطأ", content, is_user=False)
         else:
-            self.chat_area.add_message("Peacock Codex V2", content, is_user=False)
+            if still_current:
+                self.chat_area.add_message("Peacock Codex V2", content, is_user=False)
 
-        self.memory.save_message(self.session_id, "assistant", content[:1000])
+        self.memory.save_message(origin_session, "assistant", content)
         self.refresh_sessions()
         self.input_box.set_processing(False)
-        self.status_label.setText("جاهز | Qwen + DeepSeek")
-        self.status_bar.showMessage("جاهز")
+        self._show_active_provider()
+        self.status_bar.showMessage("جاهز" if still_current else "وصل الرد في المحادثة اللي بعت منها")
 
     def handle_uploaded_file(self, path):
         if path.lower().endswith(".zip"):
