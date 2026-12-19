@@ -39,7 +39,8 @@ class ProjectMemory:
                     content = path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                rel = str(path.relative_to(root_path))
+                # as_posix عشان المسارات تبقى بنفس الشكل على ويندوز ولينكس
+                rel = path.relative_to(root_path).as_posix()
                 chunks = self.chunker.split(content)
                 if not chunks:
                     continue
