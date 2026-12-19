@@ -11,7 +11,7 @@ from core.decision import Intent, ShortTermMemory, route
 
 MAX_STEPS = 12
 
-SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق Peacock Codex v1.
+SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق Peacock Codex V2.
 مهمتك تنفّذ طلب المستخدم بالكامل باستخدام الأدوات المتاحة، مش تشرح إزاي يعمله.
 
 قواعد:

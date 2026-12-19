@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""بناء ويندوز لـ Peacock Codex v1 — مجلد واحد (one-folder) عشان شريط النظام والأتمتة يشتغلوا بثبات."""
+"""بناء ويندوز لـ Peacock Codex V2 — مجلد واحد (one-folder) عشان شريط النظام والأتمتة يشتغلوا بثبات."""
 import os
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
