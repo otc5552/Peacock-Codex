@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import axios from 'axios'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const API_TOKEN = import.meta.env.VITE_API_TOKEN || ''
+if (API_TOKEN) axios.defaults.headers.common['X-Peacock-Token'] = API_TOKEN
 
 const starterMessages = [
   {

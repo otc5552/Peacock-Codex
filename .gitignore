@@ -36,3 +36,8 @@ memory.json
 
 # Local provider selection and fetched model lists
 data/chat_providers.json
+
+# Generated media, uploads and extracted archives
+outputs/
+workspace/uploads/
+workspace/extracted/

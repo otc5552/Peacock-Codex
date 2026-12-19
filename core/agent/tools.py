@@ -338,20 +338,22 @@ def computer_screenshot(path: str = "") -> str:
     """يصور الشاشة الحالية ويرجع مسار الصورة."""
     from core.automation import screen
 
-    shot = screen.screenshot(path or None)
+    target = str(resolve_path(path)) if path else None
+    shot = screen.screenshot(target)
     return f"لقطة الشاشة: {shot['path']} ({shot['width']}x{shot['height']})"
 
 
 def computer_action(action: str, x: int = None, y: int = None, text: str = "",
                     keys: str = "", title: str = "", command: str = "",
-                    button: str = "left", clicks: int = 1, amount: int = 3) -> str:
+                    button: str = "left", clicks: int = 1, amount: int = 3,
+                    _approved: bool = False) -> str:
     """خطوة واحدة على الجهاز: click / type / keys / scroll / focus / open."""
     from core.automation import apps, input as input_backend, policy
 
     name = str(action or "").strip().lower()
     payload = {"x": x, "y": y, "text": text, "keys": keys, "title": title, "command": command}
     verdict = policy.classify(name, payload)
-    if verdict["risk"] == "confirm":
+    if verdict["risk"] == "confirm" and not _approved:
         approved = AGENT_CONTEXT.get("confirm")
         if not callable(approved) or not approved(name, payload):
             policy.log(name, payload, risk="confirm", decision="denied", ok=False,
@@ -412,23 +414,20 @@ def computer_task(request: str, max_steps: int = 12, vision: bool = False) -> st
     return "\n".join(lines)
 
 
-def run_shell(command: str, timeout: int = 120) -> str:
-    """تنفيذ أمر PowerShell على ويندوز أو bash على لينكس. أوامر الحذف بتستنى موافقة."""
+def run_shell(command: str, timeout: int = 120, _approved: bool = False) -> str:
+    """تنفيذ أمر PowerShell على ويندوز أو bash على لينكس.
+
+    أوامر Shell برة قائمة القراءة الآمنة بتستنى موافقة المستخدم.
+    """
     from core.automation import shell
 
     try:
-        result = shell.run(command, timeout=int(timeout or 120))
+        result = shell.run(command, timeout=int(timeout or 120), approved=bool(_approved))
     except PermissionError as exc:
         approved = AGENT_CONTEXT.get("confirm")
         if callable(approved) and approved("shell", {"command": command}):
-            from core.automation import policy
-            policy.log("shell", {"command": command}, risk="confirm", decision="approved", ok=True)
-            import subprocess
-
-            result_raw = subprocess.run(shell.shell_command() + [command], capture_output=True,
-                                        text=True, timeout=int(timeout or 120))
-            output = ((result_raw.stdout or "") + ("\n" + result_raw.stderr if result_raw.stderr else "")).strip()
-            return f"كود الخروج: {result_raw.returncode}\n{output[:2000]}"
+            result = shell.run(command, timeout=int(timeout or 120), approved=True)
+            return f"كود الخروج: {result['exit_code']}\n{result['output'][:2000]}"
         return f"اتوقفت: {exc}"
     except Exception as exc:
         return f"الأمر فشل: {type(exc).__name__}: {exc}"
@@ -679,7 +678,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "run_shell",
-            "description": "تنفيذ أمر PowerShell على ويندوز أو bash على لينكس. أوامر الحذف بتستنى موافقة.",
+            "description": "تنفيذ أمر PowerShell على ويندوز أو bash على لينكس. أوامر Shell برة قائمة القراءة الآمنة بتستنى موافقة.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -707,8 +706,12 @@ TOOLS = [
     },
 ]
 
-# الأدوات اللي بتحتاج تأكيد قبل التنفيذ
-DANGEROUS = {"delete_file", "run_python", "build_and_test", "build_project"}
+# الأدوات اللي بتحتاج تأكيد قبل التنفيذ دايمًا
+DANGEROUS = {"delete_file", "run_python", "build_and_test", "build_project",
+             "computer_task"}
+
+# أدوات إنشاء ملفات: تأكيد بس لو هتكتب فوق ملف موجود
+_FILE_WRITERS = {"write_file", "create_docx", "create_pptx", "create_pdf"}
 
 # أدوات بتنتج ملفات، بترجع مساراتها للتقرير
 FILE_PRODUCERS = {"create_docx", "create_pptx", "create_pdf"}
@@ -740,6 +743,30 @@ def tool_names():
 
 def is_dangerous(name: str) -> bool:
     return name in DANGEROUS
+
+
+def needs_confirmation(name: str, arguments=None) -> bool:
+    """هل الأداة دي بالوسائط دي محتاجة موافقة المستخدم قبل التنفيذ؟"""
+    if name in DANGEROUS:
+        return True
+    arguments = arguments if isinstance(arguments, dict) else {}
+    if name == "run_shell":
+        from core.automation import policy
+
+        verdict = policy.classify("shell", {"command": arguments.get("command", "")})
+        return verdict["risk"] == "confirm"
+    if name == "computer_action":
+        # خطوة تحكم مباشرة في الجهاز: موافقة واحدة على الخطوة نفسها
+        return True
+    if name in _FILE_WRITERS:
+        path = str(arguments.get("path") or "").strip()
+        if not path:
+            return False
+        try:
+            return resolve_path(path).exists()
+        except Exception:
+            return True
+    return False
 
 
 def execute(name: str, arguments) -> str:

@@ -15,17 +15,29 @@ def shell_command():
     return ["/bin/bash", "-lc"]
 
 
-def run(command, timeout=DEFAULT_TIMEOUT, cwd=None):
-    """ينفذ أمر ويرجع كود الخروج والمخرجات. أوامر الحذف بتتوقف على التأكيد."""
+def run(command, timeout=DEFAULT_TIMEOUT, cwd=None, approved=False):
+    """ينفذ أمر ويرجع كود الخروج والمخرجات.
+
+    أي أمر برة قائمة القراءة بيترفض هنا إلا لو المستدعي أخد موافقة
+    المستخدم ومرر approved=True.
+    """
     command = str(command or "").strip()
     if not command:
         raise ValueError("مفيش أمر أتنفذ.")
 
     verdict = policy.classify("shell", {"command": command})
-    if verdict["risk"] == "confirm":
+    if verdict["risk"] == "confirm" and not approved:
         policy.log("shell", {"command": command}, risk="confirm", decision="blocked",
                    ok=False, output=verdict["reason"])
-        raise PermissionError(f"الأمر ده بيحذف حاجة، محتاج موافقة: {verdict['reason']}")
+        raise PermissionError(f"الأمر ده محتاج موافقة: {verdict['reason']}")
+    if verdict["risk"] == "confirm":
+        # أمر خطير اتوافق عليه: لو السجل مش بيتكتب، ما ننفذش (fail-closed)
+        try:
+            policy.log("shell", {"command": command}, risk="confirm",
+                       decision="approved", ok=False, output="بدء التنفيذ بعد الموافقة",
+                       raise_on_error=True)
+        except Exception as exc:
+            raise PermissionError(f"تعذر تسجيل الموافقة في سجل التدقيق: {exc}") from exc
 
     started = time.time()
     try:

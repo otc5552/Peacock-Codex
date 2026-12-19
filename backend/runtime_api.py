@@ -84,7 +84,7 @@ def chat(request: ChatRequest):
 
         return {
 
-            "error": str(e)
+            "error": f"حصل خطأ أثناء تنفيذ الطلب: {type(e).__name__}"
         }
 
 

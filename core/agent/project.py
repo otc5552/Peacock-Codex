@@ -227,7 +227,8 @@ class ProjectSession:
             self._emit("error", "الموديل مارجعش خطة ملفات مفهومة.")
             return {"ok": False, "note": "مفيش خطة مشروع.", "rounds": []}
 
-        project_dir = base / (plan.get("project") or name or "project")
+        project_name = _safe_rel(plan.get("project") or name or "project") or "project"
+        project_dir = agent_tools.resolve_path(project_name)
         project_dir.mkdir(parents=True, exist_ok=True)
         files = [( _safe_rel(item.get("path")), str(item.get("purpose") or ""))
                  for item in plan["files"] if _safe_rel(item.get("path"))]

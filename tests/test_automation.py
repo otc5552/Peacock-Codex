@@ -37,10 +37,17 @@ class TestPolicy(unittest.TestCase):
             verdict = policy.classify("shell", {"command": command})
             self.assertEqual(verdict["risk"], "confirm", command)
 
-    def test_paying_and_sending_are_not_blocked(self):
-        # القرار اللي اتفق عليه المستخدم: الحذف بس هو اللي بيسأل
-        for command in ["echo pay 25", "powershell -Command \"Send-MailMessage -To a@b.c\""]:
-            self.assertEqual(policy.classify("shell", {"command": command})["risk"], "safe")
+    def test_sending_needs_confirmation(self):
+        # مرحلة الأمان الأولى: Shell برة قائمة القراءة بيستنى موافقة
+        self.assertEqual(
+            policy.classify("shell", {"command": "echo pay 25"})["risk"], "safe")
+        self.assertEqual(
+            policy.classify(
+                "shell",
+                {"command": "powershell -Command \"Send-MailMessage -To a@b.c\""},
+            )["risk"],
+            "confirm",
+        )
 
     def test_unknown_action_needs_confirmation(self):
         self.assertEqual(policy.classify("format_disk", {})["risk"], "confirm")
@@ -75,7 +82,7 @@ class TestShell(unittest.TestCase):
             shell.run("rm -rf /tmp/definitely-not-there")
 
     def test_timeout_is_reported(self):
-        result = shell.run("sleep 3", timeout=1)
+        result = shell.run("sleep 3", timeout=1, approved=True)
         self.assertEqual(result["exit_code"], 124)
 
 

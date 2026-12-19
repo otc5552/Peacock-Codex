@@ -130,9 +130,12 @@ class CalendarSource:
             return Path(self.path).expanduser().read_text(encoding="utf-8", errors="replace")
         if self.url:
             import urllib.request
+            from urllib.parse import urlsplit
 
+            if urlsplit(self.url).scheme not in ("http", "https"):
+                raise ValueError("رابط التقويم لازم يكون http أو https.")
             with urllib.request.urlopen(self.url, timeout=30) as response:
-                return response.read().decode("utf-8", "replace")
+                return response.read(5 * 1024 * 1024).decode("utf-8", "replace")
         raise ValueError("مفيش تقويم متظبط.")
 
     def events(self, limit=20):
@@ -319,12 +322,19 @@ class CalDAVSource(CalendarSource):
         import base64
         import urllib.request
 
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(self.url or "")
+        if parts.scheme != "https" and (parts.hostname or "").lower() not in (
+            "localhost", "127.0.0.1", "::1",
+        ):
+            raise ValueError("CalDAV لازم يكون https عشان بيانات الدخول ما تمشيش مكشوفة.")
         request = urllib.request.Request(self.url, method="GET")
         if self.username:
             token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
             request.add_header("Authorization", f"Basic {token}")
         with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read().decode("utf-8", "replace")
+            return response.read(5 * 1024 * 1024).decode("utf-8", "replace")
 
 
 def status():

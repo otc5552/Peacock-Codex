@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from core.file_services import FileToolkit
@@ -38,8 +38,17 @@ class ReadFileRequest(BaseModel):
 
 @router.post("/upload")
 async def upload(file: UploadFile = File(...)):
-    data = await file.read()
-    return FileToolkit.save_upload(file.filename, data)
+    chunks = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > FileToolkit.MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="file too large")
+        chunks.append(chunk)
+    return FileToolkit.save_upload(file.filename, b"".join(chunks))
 
 
 @router.post("/read")

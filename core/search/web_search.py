@@ -9,6 +9,11 @@ class WebSearchService:
 
     @classmethod
     def search(cls, query, max_results=6):
+        try:
+            max_results = int(max_results)
+        except (TypeError, ValueError):
+            max_results = 6
+        max_results = max(1, min(max_results, 20))
         provider = os.getenv("PEACOCK_SEARCH_PROVIDER", "duckduckgo").lower()
         if provider == "brave" and os.getenv("BRAVE_SEARCH_API_KEY"):
             return cls._brave(query, max_results)
@@ -34,13 +39,18 @@ class WebSearchService:
     def _brave(query, max_results):
         import requests
 
-        response = requests.get(
-            "https://api.search.brave.com/res/v1/web/search",
-            params={"q": query, "count": max_results},
-            headers={"X-Subscription-Token": os.getenv("BRAVE_SEARCH_API_KEY", "")},
-            timeout=30,
-        )
-        response.raise_for_status()
+        try:
+            response = requests.get(
+                "https://api.search.brave.com/res/v1/web/search",
+                params={"q": query, "count": max_results},
+                headers={"X-Subscription-Token": os.getenv("BRAVE_SEARCH_API_KEY", "")},
+                timeout=30,
+            )
+            response.raise_for_status()
+        except Exception as exc:
+            # ما نرجعش نص الاستثناء: ممكن يحتوي الرابط أو المفتاح
+            return {"success": False, "provider": "brave",
+                    "error": f"فشل البحث: {type(exc).__name__}"}
         data = response.json()
         results = [
             {
@@ -56,12 +66,17 @@ class WebSearchService:
     def _serpapi(query, max_results):
         import requests
 
-        response = requests.get(
-            "https://serpapi.com/search.json",
-            params={"q": query, "api_key": os.getenv("SERPAPI_API_KEY", ""), "num": max_results},
-            timeout=30,
-        )
-        response.raise_for_status()
+        try:
+            response = requests.get(
+                "https://serpapi.com/search.json",
+                params={"q": query, "api_key": os.getenv("SERPAPI_API_KEY", ""), "num": max_results},
+                timeout=30,
+            )
+            response.raise_for_status()
+        except Exception as exc:
+            # رابط SerpAPI فيه api_key، فنص الاستثناء ممكن يسرّبه
+            return {"success": False, "provider": "serpapi",
+                    "error": f"فشل البحث: {type(exc).__name__}"}
         data = response.json()
         results = [
             {
@@ -79,10 +94,10 @@ class WebSearchService:
         try:
             import requests
 
-            response = requests.get(url, headers={"User-Agent": "Peacock Codex/1.0"}, timeout=30)
+            response = requests.get(url, headers={"User-Agent": "Peacock Codex/2.0"}, timeout=30)
             response.raise_for_status()
         except Exception as exc:
-            return {"success": False, "provider": "duckduckgo", "error": f"فشل البحث: {exc}"}
+            return {"success": False, "provider": "duckduckgo", "error": f"فشل البحث: {type(exc).__name__}"}
 
         body = response.text
         blocks = re.findall(r'<a rel="nofollow" class="result__a" href="(.*?)">(.*?)</a>', body, flags=re.S)
