@@ -1,27 +1,12 @@
-
 class ProjectSummarizer:
-
-    def summarize(
-        self,
-        indexed_files
-    ):
-
+    def summarize(self, indexed_files):
         summary = []
-
-        for item in indexed_files:
-
+        for item in indexed_files or []:
+            if not isinstance(item, dict):
+                continue
             summary.append(
-
-                f"""
-                File:
-                {item['path']}
-
-                Functions:
-                {item.get('functions', [])}
-
-                Classes:
-                {item.get('classes', [])}
-                """
+                f"File:\n{item.get('path', '')}\n\n"
+                f"Functions:\n{item.get('functions', [])}\n\n"
+                f"Classes:\n{item.get('classes', [])}\n"
             )
-
-        return "\\n".join(summary)
+        return "\n".join(summary)

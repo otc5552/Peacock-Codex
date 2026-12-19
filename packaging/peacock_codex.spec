@@ -14,8 +14,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(SPEC), ".."))
 datas = [
     (os.path.join(ROOT, "assets"), "assets"),
     (os.path.join(ROOT, "data"), "data"),
-    (os.path.join(ROOT, "frontend"), "frontend"),
 ]
+# واجهة الويب المبنية بس، مش frontend كله بـ node_modules
+_frontend_dist = os.path.join(ROOT, "frontend", "dist")
+if os.path.isdir(_frontend_dist):
+    datas.append((_frontend_dist, os.path.join("frontend", "dist")))
 for package in ("rapidocr_onnxruntime",):
     try:
         datas += collect_data_files(package)
@@ -27,7 +30,12 @@ def _submodules(*packages):
     found = []
     for package in packages:
         try:
-            found += collect_submodules(package)
+            # من غير وحدات اختبار بتنفذ كود عند الاستيراد
+            found += [
+                name for name in collect_submodules(package)
+                if ".test_" not in name and not name.endswith("_test")
+                and ".tests" not in name
+            ]
         except Exception:
             pass
     return found
@@ -49,7 +57,8 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "scipy", "pandas", "tests"],
+    excludes=["tkinter", "matplotlib", "scipy", "pandas", "tests",
+              "sentence_transformers", "chromadb", "faiss", "torch"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
@@ -80,7 +89,8 @@ cli_analysis = Analysis(
     hiddenimports=_submodules("core", "peacock_cli"),
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "scipy", "pandas", "tests"],
+    excludes=["tkinter", "matplotlib", "scipy", "pandas", "tests",
+              "sentence_transformers", "chromadb", "faiss", "torch"],
     noarchive=False,
 )
 cli_pyz = PYZ(cli_analysis.pure)

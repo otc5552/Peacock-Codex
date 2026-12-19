@@ -1,6 +1,12 @@
-from git import Repo
-
 import os
+
+
+def _repo_class():
+    try:
+        from git import Repo
+    except ImportError as exc:
+        raise RuntimeError("GitPython مش متسطبة: pip install GitPython") from exc
+    return Repo
 
 
 class GitManager:
@@ -20,7 +26,7 @@ class GitManager:
             )
         ):
 
-            Repo.init(path)
+            _repo_class().init(path)
 
             return True
 
@@ -33,4 +39,4 @@ class GitManager:
         path="."
     ):
 
-        return Repo(path)
+        return _repo_class()(path)
