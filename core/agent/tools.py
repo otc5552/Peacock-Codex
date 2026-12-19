@@ -95,7 +95,7 @@ def create_pptx(path: str, title: str, slides=None) -> str:
     cover = presentation.slides.add_slide(presentation.slide_layouts[0])
     cover.shapes.title.text = str(title or "عرض")
     if len(cover.placeholders) > 1:
-        cover.placeholders[1].text = "Peacock Codex v1"
+        cover.placeholders[1].text = "Peacock Codex V2"
 
     for slide_data in _as_list(slides):
         if not isinstance(slide_data, dict):

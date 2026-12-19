@@ -64,7 +64,7 @@ class OpenAICompatibleProvider(BaseProvider):
             headers["Authorization"] = f"Bearer {key}"
         if self.id == "openrouter":
             headers["HTTP-Referer"] = "https://github.com/otc5552/peacock_codex"
-            headers["X-Title"] = "Peacock Codex v1"
+            headers["X-Title"] = "Peacock Codex V2"
         return headers
 
     # ── التوليد ──────────────────────────────────────────────────────────────

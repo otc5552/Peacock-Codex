@@ -4,18 +4,47 @@
 يحفظ المحادثات والتفضيلات والمعلومات الدائمة
 """
 import json
+import os
+import shutil
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Any, Optional
 
+
+def default_memory_file() -> Path:
+    """مكان ذاكرة المحادثات الدائم، مع باقي بيانات المستخدم.
+
+    قبل V2 كانت الذاكرة بتتكتب في ``memory.json`` في مجلد التشغيل الحالي،
+    فكانت بتضيع أو بتفشل في الكتابة لما التطبيق المثبّت يشتغل من مجلد
+    مش قابل للكتابة. دلوقتي مكانها ``~/.peacock-codex/memory.json``
+    (أو ``$PEACOCK_HOME/memory.json``)، زي ذاكرة المساعد والتذكيرات.
+    """
+    home = Path(os.environ.get("PEACOCK_HOME") or Path.home() / ".peacock-codex").expanduser()
+    return home / "memory.json"
+
+
 class Memory:
-    def __init__(self, memory_file: str = "memory.json"):
-        self.memory_file = Path(memory_file)
+    def __init__(self, memory_file: Optional[str] = None):
+        self.memory_file = Path(memory_file).expanduser() if memory_file else default_memory_file()
+        self._migrate_legacy_memory_file()
         self.short_term: List[Dict] = []      # محادثة الجلسة الحالية
         self.long_term: Dict[str, Any] = {}    # معلومات دائمة
         self.session_id = str(datetime.now().timestamp())
         self._init_memory()
     
+    def _migrate_legacy_memory_file(self):
+        """انسخ memory.json القديمة من مجلد التشغيل للمكان الدائم مرة واحدة."""
+        legacy = Path.cwd() / "memory.json"
+        try:
+            if self.memory_file.exists() or not legacy.is_file():
+                return
+            if legacy.resolve() == self.memory_file.resolve():
+                return
+            self.memory_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(legacy, self.memory_file)
+        except OSError:
+            pass
+
     def _init_memory(self):
         """تهيئة نظام الذاكرة"""
         self._load_long_term()
@@ -26,8 +55,10 @@ class Memory:
             try:
                 with open(self.memory_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                    if not isinstance(data, dict):
+                        raise ValueError("memory file must contain a JSON object")
                     self.long_term = data
-            except:
+            except Exception:
                 self._create_default_memory()
         else:
             self._create_default_memory()
@@ -51,10 +82,20 @@ class Memory:
     def _save_long_term(self):
         """حفظ الذاكرة الدائمة للملف"""
         try:
+            self.memory_file.parent.mkdir(parents=True, exist_ok=True)
             with open(self.memory_file, "w", encoding="utf-8") as f:
                 json.dump(self.long_term, f, indent=2, ensure_ascii=False)
-        except:
+        except OSError:
             pass
+
+    def _reload_for_mutation(self):
+        """اقرأ أحدث نسخة قبل التعديل.
+
+        الباك إند فيه نسختين من Memory (راوتر الذاكرة وراوتر التشغيل)،
+        ومن غير إعادة القراءة كل نسخة ممكن تمسح تعديلات التانية لما تحفظ.
+        """
+        if self.memory_file.exists():
+            self._load_long_term()
     
     def add_to_short_term(self, role: str, content: str):
         """إضافة رسالة للذاكرة القصيرة (الجلسة الحالية)"""
@@ -80,14 +121,15 @@ class Memory:
     def save_message(self, session_id: str, role: str, content: str):
         """حفظ رسالة في الذاكرة"""
         self.add_to_short_term(role, content)
-        
-        # حفظ في الـ long term برضه
-        if "messages" not in self.long_term:
+        self._reload_for_mutation()
+        if not isinstance(self.long_term.get("messages"), list):
             self.long_term["messages"] = []
+
+        # حفظ في الـ long term برضه، بالنص الكامل عشان تاريخ الجلسة يرجع سليم
         self.long_term["messages"].append({
             "session_id": session_id,
             "role": role,
-            "content": content[:200],  # نحفظ أول 200 حرف
+            "content": content,
             "timestamp": str(datetime.now())
         })
         # نحتفظ بآخر 200 رسالة فقط
@@ -150,6 +192,7 @@ class Memory:
 
     def ensure_session(self, session_id: str, title: str = "محادثة جديدة") -> Dict:
         """إنشاء جلسة لو مش موجودة، وتحديث وقت آخر استخدام، وإرجاع بياناتها"""
+        self._reload_for_mutation()
         sessions = self._sessions()
         now = str(datetime.now())
         for session in sessions:
@@ -171,6 +214,7 @@ class Memory:
 
     def list_sessions(self) -> List[Dict]:
         """كل الجلسات من الأحدث، ومعاها عدد الرسائل وأول رسالة من المستخدم كمعاينة"""
+        self._reload_for_mutation()
         result = []
         for session in self._sessions():
             messages = self._session_messages(session.get("id"))
@@ -191,8 +235,23 @@ class Memory:
         result.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
         return result
 
+    def rename_session(self, session_id: str, title: str) -> bool:
+        """تغيير عنوان جلسة. بيرجع False لو الجلسة مش موجودة أو العنوان فاضي"""
+        title = (title or "").strip()
+        if not title:
+            return False
+        self._reload_for_mutation()
+        for session in self._sessions():
+            if session.get("id") == session_id:
+                session["title"] = title
+                session["updated_at"] = str(datetime.now())
+                self._save_long_term()
+                return True
+        return False
+
     def delete_session(self, session_id: str) -> bool:
         """حذف جلسة ورسائلها. بيرجع False لو الجلسة مش موجودة"""
+        self._reload_for_mutation()
         sessions = self._sessions()
         remaining = [s for s in sessions if s.get("id") != session_id]
         if len(remaining) == len(sessions):
@@ -233,5 +292,5 @@ class Memory:
             "sessions": len(self.long_term.get("sessions", [])),
             "projects": len(self.long_term.get("projects", [])),
             "code_snippets": len(self.long_term.get("code_history", [])),
-            "contexts": len(self.long_term) - 5  # عدد المفاتيح الإضافية
+            "contexts": max(0, len(self.long_term) - 5)  # عدد المفاتيح الإضافية
         }

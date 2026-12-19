@@ -63,7 +63,7 @@ class FileToolkit:
         prs = Presentation()
         title_slide = prs.slides.add_slide(prs.slide_layouts[0])
         title_slide.shapes.title.text = title or "Peacock Codex Presentation"
-        title_slide.placeholders[1].text = "تم إنشاؤه بواسطة Peacock Codex v1"
+        title_slide.placeholders[1].text = "تم إنشاؤه بواسطة Peacock Codex V2"
 
         bullets = cls._paragraphs(content) or ["اكتب النقاط الرئيسية هنا."]
         for index in range(0, len(bullets), 5):

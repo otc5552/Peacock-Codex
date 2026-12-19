@@ -1,10 +1,10 @@
 """
-🦚 Peacock Codex v1 - نظام الذكاء الاصطناعي المتكامل
+🦚 Peacock Codex V2 - نظام الذكاء الاصطناعي المتكامل
 القلب الذكي للمشروع - Orchestrator System
 """
 
-__version__ = "1.0.0"
-__app_name__ = "Peacock Codex v1"
+__version__ = "2.0.0"
+__app_name__ = "Peacock Codex V2"
 __author__ = "Peacock Codex Team"
 __all__ = [
     'Orchestrator',

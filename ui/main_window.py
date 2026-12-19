@@ -26,7 +26,7 @@ from ui.styles import Theme
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Peacock Codex v1")
+        self.setWindowTitle("Peacock Codex V2")
         self.setMinimumSize(1100, 720)
         self.resize(1380, 860)
         self.setStyleSheet(Theme.get_stylesheet())
@@ -57,7 +57,7 @@ class MainWindow(QMainWindow):
             try:
                 import ctypes
 
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PeacockCodex.v1")
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PeacockCodex.V2")
             except Exception:
                 pass
 
@@ -107,9 +107,9 @@ class MainWindow(QMainWindow):
 
         provider_line, model_line = self._active_model_line()
         self.chat_area.add_message(
-            "Peacock Codex v1",
+            "Peacock Codex V2",
             (
-                "<b>\u2067مرحباً بك في \u2066Peacock Codex v1.\u2069\u2069</b><br><br>"
+                "<b>\u2067مرحباً بك في \u2066Peacock Codex V2.\u2069\u2069</b><br><br>"
                 "اكتب طلبك وسأتعامل معه كنظام عمل متكامل: محادثة، كتابة كود، بناء مشروع، "
                 "أو تجهيز ملف للتعديل داخل محرر الأكواد.<br><br>"
                 f"<b>المزود:</b> {provider_line}<br>"
@@ -151,7 +151,7 @@ class MainWindow(QMainWindow):
         top_layout.setContentsMargins(24, 0, 24, 0)
         top_layout.setSpacing(12)
 
-        title = QLabel("Peacock Codex v1")
+        title = QLabel("Peacock Codex V2")
         title.setFont(QFont("Segoe UI", 15, QFont.Bold))
         title.setStyleSheet(f"color: {Theme.TEXT_PRIMARY}; border: none;")
         top_layout.addWidget(title)
@@ -270,7 +270,7 @@ class MainWindow(QMainWindow):
             self.tray = None
             return
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip("Peacock Codex v1 — المساعد شغال")
+        self.tray.setToolTip("Peacock Codex V2 — المساعد شغال")
         menu = QMenu()
         show_action = menu.addAction("افتح النافذة")
         show_action.triggered.connect(self.showNormal)
@@ -345,7 +345,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "tray", None):
             event.ignore()
             self.hide()
-            self.tray.showMessage("Peacock Codex v1", "شغال في شريط النظام، والتذكيرات لسه بتشتغل.",
+            self.tray.showMessage("Peacock Codex V2", "شغال في شريط النظام، والتذكيرات لسه بتشتغل.",
                                   self.windowIcon(), 4000)
             return
         super().closeEvent(event)
@@ -398,7 +398,7 @@ class MainWindow(QMainWindow):
             self.last_code = content
             path = Tools.save_project(content, "project")
             self.chat_area.add_message(
-                "Peacock Codex v1",
+                "Peacock Codex V2",
                 (
                     "<b>تم بناء المشروع وحفظه.</b><br><br>"
                     f"<b>المسار:</b> <code>{path}</code><br><br>"
@@ -411,7 +411,7 @@ class MainWindow(QMainWindow):
         elif response_type == "error":
             self.chat_area.add_message("خطأ", content, is_user=False)
         else:
-            self.chat_area.add_message("Peacock Codex v1", content, is_user=False)
+            self.chat_area.add_message("Peacock Codex V2", content, is_user=False)
 
         self.memory.save_message(self.session_id, "assistant", content[:1000])
         self.refresh_sessions()
@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
             result = Tools.extract(path)
             if result.get("success"):
                 self.chat_area.add_message(
-                    "Peacock Codex v1",
+                    "Peacock Codex V2",
                     f"تم فك ضغط الملف: <code>{result.get('path')}</code>",
                     is_user=False,
                 )
@@ -441,7 +441,7 @@ class MainWindow(QMainWindow):
         name = os.path.basename(path)
         preview = html.escape(content[:1200] + ("..." if len(content) > 1200 else ""))
         self.chat_area.add_message(
-            "Peacock Codex v1",
+            "Peacock Codex V2",
             f"تم رفع وقراءة الملف <b>{name}</b>.<br><br><code>{preview}</code>",
             is_user=False,
         )
@@ -453,13 +453,13 @@ class MainWindow(QMainWindow):
             try:
                 os.startfile("microsoft.windows.camera:")
                 self.chat_area.add_message(
-                    "Peacock Codex v1",
+                    "Peacock Codex V2",
                     "تم فتح تطبيق الكاميرا. بعد التقاط الصورة ارفعها من زر + ليقرأها التطبيق.",
                     is_user=False,
                 )
             except Exception as exc:
                 self.chat_area.add_message(
-                    "Peacock Codex v1",
+                    "Peacock Codex V2",
                     f"تعذر فتح الكاميرا تلقائياً: {exc}",
                     is_user=False,
                 )
@@ -490,7 +490,7 @@ class MainWindow(QMainWindow):
         self.memory.ensure_session(self.session_id, "محادثة جديدة")
         self.chat_area.remove_all_messages()
         self.chat_area.add_message(
-            "Peacock Codex v1",
+            "Peacock Codex V2",
             "محادثة جديدة جاهزة. اكتب طلبك وسأبدأ من هنا.",
             is_user=False,
         )
@@ -505,11 +505,11 @@ class MainWindow(QMainWindow):
         if history:
             for msg in history[-20:]:
                 is_user = msg["role"] == "user"
-                sender = "أنت" if is_user else "Peacock Codex v1"
+                sender = "أنت" if is_user else "Peacock Codex V2"
                 self.chat_area.add_message(sender, msg["content"], is_user=is_user)
         else:
             self.chat_area.add_message(
-                "Peacock Codex v1",
+                "Peacock Codex V2",
                 "لا توجد رسائل محفوظة لهذه المحادثة بعد.",
                 is_user=False,
             )
