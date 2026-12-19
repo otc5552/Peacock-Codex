@@ -1,104 +1,18 @@
-import os
-
-from core.rag_real.chunk_engine import ChunkEngine
-
-from core.rag_real.embedding_engine import EmbeddingEngine
-
-from core.rag_real.vector_store import VectorStore
-
-from core.rag_real.semantic_search import SemanticSearch
-
-from core.rag_real.context_ranker import ContextRanker
+"""خط استرجاع متوافق مع الواجهة القديمة، فوق فهرس core.rag المشترك."""
+from core.rag.project_memory import ProjectMemory
+from core.rag.retrieval_engine import RetrievalEngine
 
 
 class RetrievalPipeline:
+    def __init__(self, index_path=None):
+        self.memory = ProjectMemory(index_path)
+        self.retriever = RetrievalEngine(index_path)
 
-    def __init__(self):
+    def index_project(self, root="."):
+        return self.memory.index_project(root)
 
-        self.chunker = ChunkEngine()
+    def retrieve(self, query, limit=5):
+        return [item["text"] for item in self.retriever.search(query, limit=limit)]
 
-        self.embedder = EmbeddingEngine()
-
-        self.store = VectorStore()
-
-        self.searcher = SemanticSearch()
-
-        self.ranker = ContextRanker()
-
-    def index_project(
-
-        self,
-
-        root="."
-    ):
-
-        chunks = []
-
-        for path, dirs, files in os.walk(root):
-
-            for file in files:
-
-                if file.endswith(".py"):
-
-                    full = os.path.join(
-                        path,
-                        file
-                    )
-
-                    try:
-
-                        with open(
-
-                            full,
-
-                            "r",
-
-                            encoding="utf-8"
-                        ) as f:
-
-                            content = f.read()
-
-                        file_chunks = self.chunker.chunk(
-                            content
-                        )
-
-                        chunks.extend(
-                            file_chunks
-                        )
-
-                    except:
-
-                        pass
-
-        embeddings = self.embedder.embed(
-            chunks
-        )
-
-        self.store.build(
-
-            embeddings,
-
-            chunks
-        )
-
-    def retrieve(
-
-        self,
-
-        query
-    ):
-
-        results = self.searcher.search(
-
-            self.store,
-
-            self.embedder,
-
-            query
-        )
-
-        ranked = self.ranker.rank(
-            results
-        )
-
-        return ranked
+    def retrieve_detailed(self, query, limit=5):
+        return self.retriever.search(query, limit=limit)
