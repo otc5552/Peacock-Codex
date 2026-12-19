@@ -74,7 +74,10 @@ def extract_code(text):
     if match:
         return match.group(1).strip()
     stripped = (text or "").strip()
-    return stripped if stripped else ""
+    # نص خطأ من مزود قديم مش كود
+    if stripped.startswith(("❌", "⏱️", "⚠️", "Error:")):
+        return ""
+    return stripped
 
 
 class CodingSession:
@@ -87,7 +90,14 @@ class CodingSession:
 
     def run(self, goal, filename="solution.py", test_file=None):
         root = agent_tools.workspace()
-        target = agent_tools.resolve_path(filename)
+        try:
+            target = agent_tools.resolve_path(filename)
+            if test_file:
+                agent_tools.resolve_path(test_file)
+        except Exception as exc:
+            return {"ok": False, "attempts": [], "path": "", "code": "",
+                    "output": "", "note": f"مسار غير صالح: {exc}"}
+        before = self._snapshot(root)
         if not test_file:
             detected = self._autodetect_test(target)
             if detected:
@@ -99,6 +109,7 @@ class CodingSession:
         code = ""
         last_output = ""
         exit_code = None
+        passed = False
 
         for attempt in range(1, self.max_attempts + 1):
             prompt = WRITE_PROMPT.format(goal=goal) if attempt == 1 else REPAIR_PROMPT.format(
@@ -107,7 +118,13 @@ class CodingSession:
                 workspace=self._workspace_context(),
             )
             self._emit("attempt", f"محاولة {attempt} من {self.max_attempts}: بطلب كود من الموديل")
-            raw = self.provider.generate(prompt, self.model, timeout=180)
+            try:
+                raw = self.provider.generate(prompt, self.model, timeout=180)
+            except Exception as exc:
+                self._emit("error", f"المزود فشل: {exc}")
+                attempts.append({"attempt": attempt, "ok": False, "error": str(exc)})
+                last_output = str(exc)
+                continue
             code = extract_code(raw)
             if not code:
                 self._emit("error", "الموديل مارجعش كود مفهوم.")
@@ -138,10 +155,25 @@ class CodingSession:
                     "note": "التشغيل فشل بعد كل المحاولات.",
                 }
 
+        if not passed:
+            self._emit("limit", "مفيش تشغيل ناجح، فالنتيجة فشل مهما قال الموديل.")
+            return {
+                "ok": False,
+                "attempts": attempts,
+                "path": str(target),
+                "code": code,
+                "output": last_output,
+                "note": "مفيش كود عدّى التشغيل في أي محاولة.",
+            }
+
         # مرحلة المراجعة: بس بعد نجاح فعلي
         self._emit("review", "الكود شغال. بطلب مراجعة تحسين قبل التسليم.")
         review_prompt = REVIEW_PROMPT.format(goal=goal, code=code)
-        improved_raw = self.provider.generate(review_prompt, self.model, timeout=180)
+        try:
+            improved_raw = self.provider.generate(review_prompt, self.model, timeout=180)
+        except Exception as exc:
+            improved_raw = ""
+            self._emit("error", f"مراجعة التحسين فشلت: {exc}")
         improved = extract_code(improved_raw)
 
         review_note = "مفيش تحسين مقترح."
@@ -163,7 +195,7 @@ class CodingSession:
             self._emit("review", "الموديل مردش بكود مختلف، النسخة الحالية اتسابت زي ما هي.")
 
         artifacts = [str(target)]
-        for extra in self._produced_files(root):
+        for extra in self._produced_files(root, before):
             if extra not in artifacts:
                 artifacts.append(extra)
 
@@ -238,12 +270,32 @@ class CodingSession:
         return "\n".join(lines) or "(مجلد العمل فاضي)"
 
     @staticmethod
-    def _produced_files(root):
-        """أي ملفات ظهرت في مجلد العمل بعد التشغيل (تقارير مثلاً)."""
+    def _snapshot(root):
+        snapshot = {}
+        for path in Path(root).iterdir():
+            try:
+                if path.is_file():
+                    snapshot[path.name] = path.stat().st_mtime_ns
+            except OSError:
+                continue
+        return snapshot
+
+    @classmethod
+    def _produced_files(cls, root, before=None):
+        """ملفات جديدة أو اتعدلت أثناء التشغيل بس، مش كل اللي كان موجود."""
+        before = before or {}
         files = []
         for path in sorted(Path(root).iterdir()):
-            if path.is_file() and path.suffix.lower() in {".docx", ".pptx", ".pdf", ".csv", ".txt", ".json"}:
+            try:
+                if not path.is_file():
+                    continue
+                if path.suffix.lower() not in {".docx", ".pptx", ".pdf", ".csv", ".txt", ".json"}:
+                    continue
+                if before.get(path.name) == path.stat().st_mtime_ns:
+                    continue
                 files.append(str(path))
+            except OSError:
+                continue
         return files
 
     def _emit(self, kind, text):

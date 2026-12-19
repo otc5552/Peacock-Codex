@@ -166,7 +166,10 @@ class AssistantTab(QWidget):
             def runner(step):
                 loop = AgentLoop(provider, model, on_event=lambda event: None, max_steps=3,
                                  confirm=self._confirm_from_worker)
-                return (loop.run(step) or {}).get("final") or "تم"
+                result = loop.run(step) or {}
+                if not result.get("ok"):
+                    raise RuntimeError(result.get("final") or "الخطوة فشلت من غير تفاصيل")
+                return result.get("final") or "تم"
 
             self.assistant = Assistant(provider=provider, model=model, runner=runner,
                                        on_event=lambda entry: None)

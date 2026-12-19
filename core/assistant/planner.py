@@ -25,7 +25,11 @@ def parse_plan(raw):
         data = json.loads(match.group(0))
     except json.JSONDecodeError:
         return None
-    steps = [str(step).strip() for step in (data.get("steps") or []) if str(step).strip()]
+    raw_steps = data.get("steps")
+    if not isinstance(raw_steps, list):
+        return None
+    steps = [str(step).strip() for step in raw_steps
+             if isinstance(step, str) and str(step).strip()][:12]
     if not steps:
         return None
     return {"steps": steps, "done_when": str(data.get("done_when") or "").strip()}

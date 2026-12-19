@@ -44,14 +44,17 @@ class Assistant:
         prompt_parts.append("رسالة المستخدم:\n" + text)
 
         reply = ""
+        provider_failed = False
         if self.provider is not None:
             try:
                 reply = (self.provider.generate("\n\n".join(prompt_parts), self.model,
                                                 timeout=120) or "").strip()
             except Exception as exc:
-                reply = f"مش قادر أوصل للموديل دلوقتي: {type(exc).__name__}"
+                provider_failed = True
+                reply = f"سجلت رسالتك، بس مش قادر أوصل للموديل دلوقتي: {exc}"
         if not reply:
-            reply = "تمام، سجلت الرسالة."
+            reply = ("سجلت رسالتك، بس الموديل ماردش." if self.provider is not None
+                     else "تمام، سجلت الرسالة.")
 
         with store.connect() as connection:
             connection.execute(
@@ -97,7 +100,12 @@ class Assistant:
             return self.chat(text)
 
         self._learn(text)
-        plan = planner.make_plan(text, self.provider, self.model)
+        try:
+            plan = planner.make_plan(text, self.provider, self.model)
+        except Exception as exc:
+            # خطأ مزود أثناء التخطيط: ما ننفذش الطلب كله كخطوة واحدة
+            return {"reply": f"مش قادر أخطط للطلب دلوقتي: {exc}", "kind": "plan",
+                    "ok": False, "plan": None, "results": [], "memory_used": True}
         self._emit("plan", "خطوات: " + " | ".join(plan["steps"]))
 
         results = planner.execute(
@@ -125,8 +133,8 @@ class Assistant:
         if not reply:
             reply = f"خلصت {done} من {len(results)} خطوة."
         self._emit("final", reply)
-        return {"reply": reply, "kind": "plan", "plan": plan, "results": results,
-                "memory_used": True}
+        return {"reply": reply, "kind": "plan", "ok": done == len(results),
+                "plan": plan, "results": results, "memory_used": True}
 
     # ── المجدول ─────────────────────────────────────────────────────────────
     def start_scheduler(self, interval=2.0):

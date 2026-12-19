@@ -6,7 +6,7 @@
 """
 import os
 
-from core.providers.base_provider import BaseProvider
+from core.providers.base_provider import BaseProvider, ProviderError
 
 DEFAULT_TIMEOUT = 180
 
@@ -72,17 +72,17 @@ class OpenAICompatibleProvider(BaseProvider):
         try:
             import requests
         except ImportError:
-            return "❌ مكتبة requests مش متسطبة. شغل: pip install -r requirements.txt"
+            raise ProviderError("مكتبة requests مش متسطبة. شغل: pip install -r requirements.txt")
 
         if not self.is_configured():
-            return (
-                f"❌ مفتاح {self.name} مش متظبط. حط المفتاح في متغير البيئة "
+            raise ProviderError(
+                f"مفتاح {self.name} مش متظبط. حط المفتاح في متغير البيئة "
                 f"{self.api_key_env} وشغل التطبيق تاني."
             )
 
         model = model or self.default_model
         if not model:
-            return f"❌ مفيش موديل مختار لـ {self.name}."
+            raise ProviderError(f"مفيش موديل مختار لـ {self.name}.")
 
         payload = {
             "model": model,
@@ -98,32 +98,34 @@ class OpenAICompatibleProvider(BaseProvider):
                 timeout=timeout,
             )
         except requests.exceptions.Timeout:
-            return f"⏱️ {self.name} ماردش في الوقت ({timeout} ثانية)."
+            raise ProviderError(f"{self.name} ماردش في الوقت ({timeout} ثانية).")
         except requests.exceptions.ConnectionError:
-            return f"❌ مفيش اتصال بـ {self.name} ({self.base_url})."
+            raise ProviderError(f"مفيش اتصال بـ {self.name} ({self.base_url}).")
         except Exception as exc:
-            return f"❌ خطأ غير متوقع من {self.name}: {exc}"
+            raise ProviderError(f"خطأ غير متوقع من {self.name}: {type(exc).__name__}") from exc
 
         if response.status_code in (401, 403):
-            return (
-                f"❌ {self.name} رفض المفتاح (HTTP {response.status_code}). "
-                f"راجع {self.api_key_env}.\n{self._short(response)}"
+            raise ProviderError(
+                f"{self.name} رفض المفتاح (HTTP {response.status_code}). "
+                f"راجع {self.api_key_env}."
             )
         if response.status_code == 404:
-            return (
-                f"❌ {self.name}: الموديل {model} مش موجود على العنوان ده (HTTP 404).\n"
-                f"{self._short(response)}"
+            raise ProviderError(
+                f"{self.name}: الموديل {model} مش موجود على العنوان ده (HTTP 404)."
             )
         if response.status_code == 429:
-            return f"⚠️ {self.name}: تجاوزت حد الطلبات (HTTP 429). جرب بعد شوية.\n{self._short(response)}"
+            raise ProviderError(f"{self.name}: تجاوزت حد الطلبات (HTTP 429). جرب بعد شوية.")
         if response.status_code >= 400:
-            return f"❌ {self.name} رجع خطأ HTTP {response.status_code}.\n{self._short(response)}"
+            raise ProviderError(f"{self.name} رجع خطأ HTTP {response.status_code}.")
 
         try:
             data = response.json()
-            return data["choices"][0]["message"]["content"]
-        except Exception:
-            return f"❌ رد غير متوقع من {self.name}.\n{self._short(response)}"
+            content = data["choices"][0]["message"]["content"]
+        except Exception as exc:
+            raise ProviderError(f"رد غير متوقع من {self.name}.") from exc
+        if not str(content or "").strip():
+            raise ProviderError(f"{self.name} رجع رد فاضي.")
+        return content
 
 
     # ── أدوات (tool calling) ────────────────────────────────────────────────

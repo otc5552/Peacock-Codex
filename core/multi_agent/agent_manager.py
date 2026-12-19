@@ -41,7 +41,7 @@ class AgentManager:
         user_input
     ):
 
-        print("\\n🧠 Planner Phase\\n")
+        print("\n🧠 Planner Phase\n")
 
         plan = self.planner.plan(
             user_input
@@ -49,7 +49,7 @@ class AgentManager:
 
         print(plan)
 
-        print("\\n💻 Coding Phase\\n")
+        print("\n💻 Coding Phase\n")
 
         code = self.coder.generate(
             user_input
@@ -57,7 +57,7 @@ class AgentManager:
 
         print(code)
 
-        print("\\n🪞 Critic Phase\\n")
+        print("\n🪞 Critic Phase\n")
 
         critique = self.critic.critique(
             code
@@ -65,7 +65,7 @@ class AgentManager:
 
         print(critique)
 
-        print("\\n🔐 Security Phase\\n")
+        print("\n🔐 Security Phase\n")
 
         security = self.security.scan(
             code
@@ -73,7 +73,7 @@ class AgentManager:
 
         print(security)
 
-        print("\\n🧪 Testing Phase\\n")
+        print("\n🧪 Testing Phase\n")
 
         tests = self.tester.test(
             code
@@ -81,7 +81,7 @@ class AgentManager:
 
         print(tests)
 
-        print("\\n⚡ Refactor Phase\\n")
+        print("\n⚡ Refactor Phase\n")
 
         code = self.refactor.improve(
             code
@@ -89,7 +89,7 @@ class AgentManager:
 
         print(code)
 
-        print("\\n🏗️ Build Phase\\n")
+        print("\n🏗️ Build Phase\n")
 
         build = self.builder.build(
             "project"
@@ -97,7 +97,7 @@ class AgentManager:
 
         print(build)
 
-        print("\\n🚀 Deploy Phase\\n")
+        print("\n🚀 Deploy Phase\n")
 
         deploy = self.deployer.deploy(
             "project"
@@ -106,6 +106,12 @@ class AgentManager:
         print(deploy)
 
         return {
+
+            "ok": False,
+
+            "status": "placeholder",
+
+            "note": "خط multi-agent تجريبي: لم يتم توليد أو اختبار أو بناء أو نشر كود حقيقي",
 
             "plan": plan,
 

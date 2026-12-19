@@ -86,21 +86,16 @@ class ProviderManager:
 
         return [self.ollama_model]
 
-    def generate(
-        self,
-        prompt
-    ):
-
+    def generate(self, prompt, model=None, timeout=None):
         provider = self.providers[self.active_provider]
-
         if self.active_provider == "ollama":
-
             return provider.generate(
                 prompt,
-                self.active_model or self.ollama_model
+                model or self.active_model or self.ollama_model,
+                timeout=timeout or 180,
             )
-
         return provider.generate(
             prompt,
-            self.active_model
+            model or self.active_model,
+            timeout=timeout or 180,
         )
