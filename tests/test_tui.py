@@ -94,7 +94,9 @@ class TestRenderer(unittest.TestCase):
                 return 1
 
         self.assertEqual(detect_color_level(Tty(), {"COLORTERM": "truecolor"}), "truecolor")
-        self.assertEqual(detect_color_level(Tty(), {"TERM": "xterm-256color"}), "256")
+        # ويندوز 10+ بيدعم truecolor أصلًا، فالتيرمنال العادي بياخد truecolor
+        plain = "truecolor" if os.name == "nt" else "256"
+        self.assertEqual(detect_color_level(Tty(), {"TERM": "xterm-256color"}), plain)
         self.assertEqual(detect_color_level(Tty(), {"NO_COLOR": "1"}), "mono")
         self.assertEqual(detect_color_level(Tty(), {"PEACOCK_COLOR": "16"}), "16")
         self.assertEqual(detect_color_level(None, {}), "mono")
