@@ -67,6 +67,29 @@ python main.py
 
 مفيش بيانات بتطلع من الجهاز غير نص نداءات الموديل.
 
+## سطر الأوامر
+
+`pip install .` بيسطّب أمر `peacock` (وكمان `python -m peacock_cli` كبديل). نفس المحرك،
+ونفس الإعدادات والمفاتيح وقاعدة بيانات المساعد بتاعة التطبيق — اللي تقوله هنا تلاقيه هناك.
+
+```bash
+peacock ask "اشرحلي الفرق بين list و tuple"     # سؤال واحد ورد واحد
+peacock agent "اعمل ملف stats.txt بعدد ملفات المجلد" --yes
+peacock files ls | cat notes.txt | write x.txt "نص" | rm x.txt --yes
+peacock project "مشروع فواتير بالاختبارات" --name bills
+peacock export pdf out.pdf --title "تقرير" --paragraph "سطر"
+peacock auto screenshot | windows | selfcheck
+peacock memory add "بحب الردود القصيرة" --kind preference
+peacock memory search --query "الردود"
+peacock remind add "أراجع التقرير" --in-minutes 15
+peacock assistant ask "اسمي ايه؟"
+peacock chat                                    # محادثة تفاعلية بتاريخ محفوظ
+peacock config show --json
+```
+
+أكواد الخروج: `0` نجاح، `1` فشل، `2` استخدام غلط، `3` محتاج تأكيد (`--yes`)، `4` الموديل فشل.
+الأوامر اللي بتستخدمها في السكربتات بتدعم `--json`.
+
 ## الهيكل
 
 | المسار | إيه اللي فيه |
