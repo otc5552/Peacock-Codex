@@ -45,7 +45,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Registry]
 ; peacock.exe على PATH المستخدم، عشان `peacock` يشتغل في أي نافذة أوامر جديدة
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|{app}}"; Flags: preservestringtype; Check: NeedsAddPath(ExpandConstant('{app}'))
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp}"; Flags: preservestringtype; Check: NeedsAddPath
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
@@ -60,26 +60,29 @@ const
   EnvironmentKey = 'Environment';
 
 { هل مجلد التطبيق ناقص من PATH المستخدم؟ }
-function NeedsAddPath(Param: string): Boolean;
+function NeedsAddPath: Boolean;
 var
-  Current: string;
+  Current, AppDir: string;
 begin
+  AppDir := ExpandConstant('{app}');
   if not RegQueryStringValue(HKCU, EnvironmentKey, 'Path', Current) then
   begin
     Result := True;
     Exit;
   end;
-  Result := Pos(';' + Uppercase(Param) + ';', ';' + Uppercase(Current) + ';') = 0;
+  Result := Pos(';' + Uppercase(AppDir) + ';', ';' + Uppercase(Current) + ';') = 0;
 end;
 
+{ قيمة PATH الجديدة: القديمة + مجلد التطبيق }
 function PathWithApp(Param: string): string;
 var
-  Current: string;
+  Current, AppDir: string;
 begin
+  AppDir := ExpandConstant('{app}');
   if RegQueryStringValue(HKCU, EnvironmentKey, 'Path', Current) and (Current <> '') then
-    Result := Current + ';' + Param
+    Result := Current + ';' + AppDir
   else
-    Result := Param;
+    Result := AppDir;
 end;
 
 { وقت إلغاء التثبيت بنشيل مجلد التطبيق من PATH تاني }
