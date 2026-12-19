@@ -31,6 +31,28 @@ jobs:
       - name: Build with PyInstaller
         run: pyinstaller packaging/peacock_codex.spec --noconfirm --clean
 
+      - name: Smoke-test the CLI (peacock.exe)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:PEACOCK_HOME = Join-Path $env:RUNNER_TEMP "peacock-cli-home"
+          $env:PEACOCK_WORKSPACE = Join-Path $env:RUNNER_TEMP "peacock-cli-ws"
+          New-Item -ItemType Directory -Force -Path $env:PEACOCK_WORKSPACE | Out-Null
+          $cli = "dist\PeacockCodex\peacock.exe"
+          if (-not (Test-Path $cli)) { throw "peacock.exe is missing from the build output" }
+          $checks = @(
+            @("--version"),
+            @("--help"),
+            @("files", "ls"),
+            @("memory", "add", "line written by the windows build smoke test", "--kind", "fact"),
+            @("memory", "search", "--query", "smoke"),
+            @("config", "show")
+          )
+          foreach ($c in $checks) {
+            & $cli @c
+            if ($LASTEXITCODE -ne 0) { throw ("peacock " + ($c -join " ") + " exited with " + $LASTEXITCODE) }
+          }
+
       - name: Package
         shell: pwsh
         run: Compress-Archive -Path dist/PeacockCodex -DestinationPath dist/PeacockCodex-win64.zip
@@ -51,11 +73,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.0-windows
-          name: Peacock Codex v1 (Windows)
+          name: Peacock Codex V2 (Windows)
           body: |
-            Peacock Codex v1 for Windows. Run PeacockCodex-Setup.exe to install it like a normal
+            Peacock Codex V2 for Windows. Run PeacockCodex-Setup.exe to install it like a normal
             program, or use the zip for a portable copy. Your memory, reminders and settings live
             in %USERPROFILE%\.peacock-codex and survive updates and reinstalls.
+
+            The installer also puts the command-line version in place: open a new Command Prompt or
+            PowerShell window after installing and type `peacock --help`. It is installed next to the
+            app (usually %LOCALAPPDATA%\Programs\Peacock Codex\peacock.exe) and added to your PATH.
+            With the portable zip, run peacock.exe from the unzipped PeacockCodex folder.
           files: |
             dist/PeacockCodex-win64.zip
             dist/PeacockCodex-Setup.exe

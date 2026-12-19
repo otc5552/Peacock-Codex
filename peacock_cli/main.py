@@ -13,6 +13,21 @@ EXIT_USAGE = 2
 EXIT_BLOCKED = 3
 EXIT_MODEL = 4
 
+# لازم يفضل متطابق مع core.__version__ (فيه اختبار بيتأكد من ده)
+CLI_VERSION = "2.0.0"
+
+
+def _configure_output():
+    """المخرجات المتوجّهة لملف أو pipe على ويندوز بتاخد ترميز النظام، والنص العربي بيتكسر.
+
+    بنثبّتها UTF-8 عشان `peacock ... > out.txt` والسكربتات تشتغل زي لينكس.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 EPILOG = """أمثلة:
   peacock ask "اشرحلي الفرق بين list و tuple"
   peacock agent "اعمل ملف report.md فيه ملخص المشروع" --yes
@@ -33,11 +48,11 @@ EPILOG = """أمثلة:
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="peacock",
-        description="Peacock Codex v1 من سطر الأوامر — نفس المحرك ونفس البيانات اللي في التطبيق.",
+        description="Peacock Codex V2 من سطر الأوامر — نفس المحرك ونفس البيانات اللي في التطبيق.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--version", action="version", version="Peacock Codex v1.0.0")
+    parser.add_argument("--version", action="version", version=f"Peacock Codex V2 {CLI_VERSION}")
     sub = parser.add_subparsers(dest="subcommand", metavar="الأمر")
 
     # ask
@@ -159,6 +174,7 @@ HANDLERS = {
 
 
 def main(argv=None):
+    _configure_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "subcommand", None):
@@ -184,3 +200,7 @@ def main(argv=None):
     except Exception as exc:
         print(f"خطأ غير متوقع: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())
