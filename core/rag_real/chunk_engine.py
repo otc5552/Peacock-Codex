@@ -1,28 +1,6 @@
-class ChunkEngine:
+from core.rag.chunk_engine import ChunkEngine as _ChunkEngine
 
-    def chunk(
 
-        self,
-
-        text,
-
-        chunk_size=500
-    ):
-
-        chunks = []
-
-        for i in range(
-
-            0,
-
-            len(text),
-
-            chunk_size
-        ):
-
-            chunks.append(
-
-                text[i:i + chunk_size]
-            )
-
-        return chunks
+class ChunkEngine(_ChunkEngine):
+    def chunk(self, text, chunk_size=1200):
+        return self.split(text, chunk_size=chunk_size)

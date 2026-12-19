@@ -25,7 +25,6 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from core.intent_engine.intent_classifier import IntentClassifier
-from agents.registry import AgentRegistry
 
 
 class AttentionGate:
@@ -44,6 +43,8 @@ class AttentionGate:
         the self‑review loop can react uniformly.
         """
         try:
+            from agents.registry import AgentRegistry
+
             agent = AgentRegistry.get(name)
             return await agent.handle(payload)
         except Exception as exc:  # pragma: no cover – defensive fallback

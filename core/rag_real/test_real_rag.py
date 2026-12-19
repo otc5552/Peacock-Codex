@@ -1,20 +1,13 @@
+"""فحص يدوي سريع، ما بيشتغلش عند الاستيراد."""
 from core.rag_real import RetrievalPipeline
 
 
-pipeline = RetrievalPipeline()
+def main():
+    pipeline = RetrievalPipeline()
+    print(pipeline.index_project())
+    for result in pipeline.retrieve("Runtime Kernel"):
+        print(result[:500])
 
-pipeline.index_project()
 
-
-results = pipeline.retrieve(
-
-    "Runtime Kernel"
-)
-
-print("\n🧠 RAG Results\n")
-
-for r in results:
-
-    print("\n================\n")
-
-    print(r[:500])
+if __name__ == "__main__":
+    main()
