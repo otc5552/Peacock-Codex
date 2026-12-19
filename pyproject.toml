@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "peacock-codex"
-version = "1.0.0"
-description = "Peacock Codex v1 — AI workspace, coding agents, computer automation and a personal assistant"
+version = "2.0.0"
+description = "Peacock Codex V2 — AI workspace, coding agents, computer automation and a personal assistant"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

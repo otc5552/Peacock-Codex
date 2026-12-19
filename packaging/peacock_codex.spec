@@ -1,5 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""بناء ويندوز لـ Peacock Codex V2 — مجلد واحد (one-folder) عشان شريط النظام والأتمتة يشتغلوا بثبات."""
+"""بناء ويندوز لـ Peacock Codex V2 — مجلد واحد (one-folder) عشان شريط النظام والأتمتة يشتغلوا بثبات.
+
+البناء بيطلع برنامجين في نفس المجلد:
+  PeacockCodex.exe — التطبيق بالواجهة
+  peacock.exe      — سطر الأوامر، بنفس المحرك والإعدادات والذاكرة
+"""
 import os
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -17,15 +22,24 @@ for package in ("rapidocr_onnxruntime",):
     except Exception:
         pass
 
+
+def _submodules(*packages):
+    found = []
+    for package in packages:
+        try:
+            found += collect_submodules(package)
+        except Exception:
+            pass
+    return found
+
+
 hiddenimports = [
     "PyQt5.QtSvg",
     "PyQt5.QtPrintSupport",
     "core.automation.ocr",
     "core.automation.selfcheck",
     "core.assistant.sources",
-]
-for package in ("core",):
-    hiddenimports += collect_submodules(package)
+] + _submodules("core")
 
 a = Analysis(
     [os.path.join(ROOT, "main.py")],
@@ -55,8 +69,40 @@ exe = EXE(
     version=os.path.join(ROOT, "packaging", "version_info.txt"),
 )
 
+# ---- سطر الأوامر: peacock.exe ----
+# أوامر الـ CLI بتتحمّل بـ importlib، فـ PyInstaller ما بيشوفهاش لوحده،
+# عشان كده بنجمع peacock_cli كلها بـ collect_submodules.
+cli_analysis = Analysis(
+    [os.path.join(ROOT, "peacock_cli", "main.py")],
+    pathex=[ROOT],
+    binaries=[],
+    datas=[],
+    hiddenimports=_submodules("core", "peacock_cli"),
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=["tkinter", "matplotlib", "scipy", "pandas", "tests"],
+    noarchive=False,
+)
+cli_pyz = PYZ(cli_analysis.pure)
+
+cli_exe = EXE(
+    cli_pyz,
+    cli_analysis.scripts,
+    [],
+    exclude_binaries=True,
+    name="peacock",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=True,
+    icon=os.path.join(ROOT, "assets", "branding", "peacock-codex.ico"),
+    version=os.path.join(ROOT, "packaging", "version_info.txt"),
+)
+
 coll = COLLECT(
     exe,
+    cli_exe,
     a.binaries,
     a.datas,
     strip=False,

@@ -90,6 +90,27 @@ peacock config show --json
 أكواد الخروج: `0` نجاح، `1` فشل، `2` استخدام غلط، `3` محتاج تأكيد (`--yes`)، `4` الموديل فشل.
 الأوامر اللي بتستخدمها في السكربتات بتدعم `--json`.
 
+### على ويندوز
+
+المثبّت (`PeacockCodex-Setup.exe`) بيسطّب `peacock.exe` جنب `PeacockCodex.exe` في نفس المجلد،
+وبيضيف المجلد ده لـ PATH بتاع المستخدم، فبعد التثبيت افتح Command Prompt أو PowerShell جديد واكتب:
+
+```
+peacock --help
+peacock config show
+peacock files ls
+```
+
+المكان الافتراضي للتثبيت للمستخدم الواحد: `%LOCALAPPDATA%\Programs\Peacock Codex\peacock.exe`.
+لو PATH ما اتحدّثش (أو بتستخدم النسخة المحمولة من الـ zip)، شغّله بمساره:
+
+```
+"%LOCALAPPDATA%\Programs\Peacock Codex\peacock.exe" --help
+```
+
+أو من قائمة ابدأ: **Peacock Codex — سطر الأوامر**، اللي بتفتح نافذة أوامر جاهزة.
+إلغاء التثبيت بيشيل المجلد من PATH تاني، وبيسيب `%USERPROFILE%\.peacock-codex` زي ما هو.
+
 ## الهيكل
 
 | المسار | إيه اللي فيه |
