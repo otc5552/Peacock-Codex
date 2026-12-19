@@ -10,7 +10,7 @@ const starterMessages = [
     id: 'welcome',
     role: 'assistant',
     text:
-      'مرحباً بك في PeacockAI Studio. اكتب طلبك وسأتعامل معه كمحادثة أو مشروع أو كود قابل للتعديل داخل مساحة العمل.',
+      'مرحباً بك في Peacock Codex V2. اكتب طلبك وسأتعامل معه كمحادثة أو مشروع أو كود قابل للتعديل داخل مساحة العمل.',
   },
 ]
 
@@ -25,7 +25,9 @@ function App() {
   const [messages, setMessages] = useState(starterMessages)
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
-  const [activeModel, setActiveModel] = useState('Qwen + DeepSeek')
+  const [activeModel, setActiveModel] = useState('')
+  const [availableModels, setAvailableModels] = useState([])
+  const [savedProviders, setSavedProviders] = useState([])
   const [activeSessionId, setActiveSessionId] = useState(() => crypto.randomUUID())
   const [sessions, setSessions] = useState([])
   const [showSessions, setShowSessions] = useState(false)
@@ -36,10 +38,12 @@ function App() {
     providerId: '',
     endpoint: '',
     responseFormat: 'url_or_base64',
+    apiKeyEnv: '',
   })
   const fileInputRef = useRef(null)
   const cameraInputRef = useRef(null)
   const longPressRef = useRef(null)
+  const suppressClickRef = useRef(false)
 
   const loadSessions = useCallback(async () => {
     try {
@@ -53,6 +57,37 @@ function App() {
   useEffect(() => {
     loadSessions()
   }, [loadSessions])
+
+  useEffect(() => {
+    async function loadModels() {
+      try {
+        const { data } = await axios.get(`${API_URL}/models`)
+        const models = data.models || []
+        setAvailableModels(models)
+        setActiveModel(data.active?.model || models[0] || '')
+      } catch {
+        setAvailableModels([])
+      }
+    }
+    loadModels()
+    loadProviders()
+  }, [])
+
+  async function loadProviders() {
+    try {
+      const { data } = await axios.get(`${API_URL}/media/providers`)
+      const providers = data.providers || data || {}
+      const rows = []
+      for (const [mediaType, group] of Object.entries(providers)) {
+        if (group && typeof group === 'object') {
+          for (const providerId of Object.keys(group)) rows.push(`${mediaType}: ${providerId}`)
+        }
+      }
+      setSavedProviders(rows)
+    } catch {
+      setSavedProviders([])
+    }
+  }
 
   const latestCode = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -74,9 +109,16 @@ function App() {
     upsertLocalSession(activeSessionId, text.slice(0, 38) || 'محادثة')
 
     try {
-      const { data } = await axios.post(`${API_URL}/chat`, { message: text, session_id: activeSessionId })
+      const { data } = await axios.post(`${API_URL}/chat`, {
+        message: text,
+        session_id: activeSessionId,
+        model: activeModel || undefined,
+      })
       const reply = data.response || data.error || 'لم يصل رد من الخادم.'
-      setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'assistant', text: reply }])
+      setMessages((items) => [
+        ...items,
+        { id: crypto.randomUUID(), role: 'assistant', text: reply, intent: data.intent, result: data.result },
+      ])
       loadSessions()
     } catch (error) {
       const details = error?.message || 'تعذر الاتصال بالخادم'
@@ -124,13 +166,27 @@ function App() {
   }
 
   async function deleteSession(sessionId) {
+    if (!window.confirm('تحذف المحادثة دي نهائيًا؟')) return
     try {
-      await axios.delete(`${API_URL}/memory/sessions/${sessionId}`)
+      const { data } = await axios.delete(`${API_URL}/memory/sessions/${sessionId}`)
+      if (data && data.success === false) {
+        setFileStatus(data.error || 'تعذر حذف المحادثة')
+        return
+      }
       setSessions((items) => items.filter((session) => session.id !== sessionId))
       if (sessionId === activeSessionId) newChat()
     } catch {
       setFileStatus('تعذر حذف المحادثة')
     }
+  }
+
+  function openSessionGuarded(sessionId) {
+    // الضغطة اللي بتيجي بعد الضغط المطول ما تفتحش محادثة اتحذفت
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      return
+    }
+    openSession(sessionId)
   }
 
   function upsertLocalSession(id, title) {
@@ -142,7 +198,10 @@ function App() {
   }
 
   function startLongPress(sessionId) {
-    longPressRef.current = window.setTimeout(() => deleteSession(sessionId), 750)
+    longPressRef.current = window.setTimeout(() => {
+      suppressClickRef.current = true
+      deleteSession(sessionId)
+    }, 750)
   }
 
   function cancelLongPress() {
@@ -151,13 +210,21 @@ function App() {
 
   async function uploadFile(file) {
     if (!file) return
+    if (file.size > 25 * 1024 * 1024) {
+      setFileStatus('الملف أكبر من حد الرفع (25 ميجا)')
+      return
+    }
     const form = new FormData()
     form.append('file', file)
-    setFileStatus('جاري الرفع')
+    form.append('session_id', activeSessionId)
+    setFileStatus('جاري الرفع 0%')
 
     try {
       const { data } = await axios.post(`${API_URL}/files/upload`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (event) => {
+          if (event.total) setFileStatus(`جاري الرفع ${Math.round((event.loaded / event.total) * 100)}%`)
+        },
       })
       const content = data.content ? `\n\n${data.content.slice(0, 1400)}` : ''
       setMessages((items) => [
@@ -188,7 +255,7 @@ function App() {
     try {
       const { data } = await axios.post(`${API_URL}/files/create`, {
         kind,
-        title: sessions[0]?.name || 'PeacockAI Document',
+        title: sessions[0]?.name || 'Peacock Codex Document',
         content,
       })
       setFileStatus(data.success ? data.message : data.error)
@@ -233,12 +300,15 @@ function App() {
           name: providerDraft.providerId,
           endpoint: providerDraft.endpoint,
           method: 'POST',
-          headers: {},
+          headers: providerDraft.apiKeyEnv.trim()
+            ? { Authorization: `Bearer env:${providerDraft.apiKeyEnv.trim()}` }
+            : {},
           payload_template: payloadTemplate,
           response_format: providerDraft.responseFormat,
         },
       })
       setFileStatus(data.message || 'تم حفظ النموذج')
+      loadProviders()
     } catch (error) {
       setFileStatus(error?.message || 'فشل حفظ النموذج')
     }
@@ -262,7 +332,7 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <strong>PeacockAI Studio</strong>
+          <strong>Peacock Codex V2</strong>
           <span>AI workspace</span>
         </div>
 
@@ -276,7 +346,7 @@ function App() {
             <button
               className="session-item"
               key={session.id}
-              onClick={() => openSession(session.id)}
+              onClick={() => openSessionGuarded(session.id)}
               onContextMenu={(event) => {
                 event.preventDefault()
                 deleteSession(session.id)
@@ -293,22 +363,27 @@ function App() {
 
         <div className="model-box">
           <span>النموذج النشط</span>
-          <select value={activeModel} onChange={(event) => setActiveModel(event.target.value)}>
-            <option>Qwen + DeepSeek</option>
-            <option>Qwen Coder</option>
-            <option>DeepSeek Coder</option>
+          <select
+            aria-label="النموذج النشط"
+            value={activeModel}
+            onChange={(event) => setActiveModel(event.target.value)}
+          >
+            {availableModels.length === 0 && <option value="">الافتراضي من الإعدادات</option>}
+            {availableModels.map((model) => (
+              <option key={model} value={model}>{model}</option>
+            ))}
           </select>
         </div>
       </aside>
 
       <main className="workspace">
         <header className="topbar">
-          <button className="hamburger" onClick={() => setShowSessions((value) => !value)} type="button">
+          <button aria-label="عرض المحادثات" className="hamburger" onClick={() => setShowSessions((value) => !value)} type="button">
             ☰
           </button>
           <div>
             <h1>المحادثة</h1>
-            <p>جلسة نشطة عبر Ollama وواجهة PeacockAI</p>
+            <p>جلسة نشطة عبر واجهة Peacock Codex V2</p>
           </div>
           <div className="status-pill">{isSending ? 'جاري التفكير' : 'جاهز'}</div>
         </header>
@@ -321,7 +396,7 @@ function App() {
                 <button
                   className="session-item drawer-session"
                   key={session.id}
-                  onClick={() => openSession(session.id)}
+                  onClick={() => openSessionGuarded(session.id)}
                   onContextMenu={(event) => {
                     event.preventDefault()
                     deleteSession(session.id)
@@ -340,8 +415,25 @@ function App() {
             <div className="messages">
               {messages.map((message) => (
                 <article className={`message ${message.role}`} key={message.id}>
-                  <div className="message-author">{message.role === 'user' ? 'أنت' : 'PeacockAI'}</div>
+                  <div className="message-author">{message.role === 'user' ? 'أنت' : 'Peacock Codex V2'}</div>
                   <p>{message.text}</p>
+                  {message.intent === 'image' && (message.result?.url || message.result?.path) && (
+                    <img alt="صورة مولدة" src={message.result.url || message.result.path} style={{ maxWidth: '100%' }} />
+                  )}
+                  {message.intent === 'video' && (message.result?.url || message.result?.path) && (
+                    <video controls src={message.result.url || message.result.path} style={{ maxWidth: '100%' }} />
+                  )}
+                  {message.intent === 'search' && Array.isArray(message.result?.results) && (
+                    <ul>
+                      {message.result.results.slice(0, 5).map((item, index) => (
+                        <li key={index}>
+                          <a href={item.url || item.link} target="_blank" rel="noreferrer">
+                            {item.title || item.url || item.link}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </article>
               ))}
               {isSending && (
@@ -357,7 +449,8 @@ function App() {
                 className="attach-button"
                 onClick={() => setShowActions((value) => !value)}
                 type="button"
-                title="أدوات PeacockAI"
+                aria-label="أدوات Peacock Codex V2"
+                title="أدوات Peacock Codex V2"
               >
                 +
               </button>
@@ -376,7 +469,7 @@ function App() {
                 hidden
                 ref={fileInputRef}
                 type="file"
-                onChange={(event) => uploadFile(event.target.files?.[0])}
+                onChange={(event) => { uploadFile(event.target.files?.[0]); event.target.value = '' }}
               />
               <input
                 accept="image/*"
@@ -384,15 +477,16 @@ function App() {
                 hidden
                 ref={cameraInputRef}
                 type="file"
-                onChange={(event) => uploadFile(event.target.files?.[0])}
+                onChange={(event) => { uploadFile(event.target.files?.[0]); event.target.value = '' }}
               />
               <textarea
+                aria-label="رسالتك"
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 placeholder="اكتب طلبك هنا..."
                 rows={2}
               />
-              <button disabled={isSending || !input.trim()} type="submit">
+              <button aria-label="إرسال" disabled={isSending || !input.trim()} type="submit">
                 ↑
               </button>
             </form>
@@ -438,7 +532,18 @@ function App() {
                 <option value="url_or_base64">URL/Base64</option>
                 <option value="automatic1111">Stable Diffusion WebUI</option>
               </select>
+              <input
+                aria-label="اسم متغير البيئة لمفتاح API"
+                value={providerDraft.apiKeyEnv}
+                onChange={(event) => setProviderDraft((value) => ({ ...value, apiKeyEnv: event.target.value }))}
+                placeholder="API key env var (مثال: OPENROUTER_API_KEY)"
+              />
               <button type="submit">حفظ النموذج</button>
+              {savedProviders.length > 0 && (
+                <ul aria-label="المزودون المحفوظون">
+                  {savedProviders.map((row) => <li key={row}>{row}</li>)}
+                </ul>
+              )}
             </form>
           </aside>
         </section>

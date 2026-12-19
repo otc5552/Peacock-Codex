@@ -31,6 +31,7 @@ class ChatRequest(BaseModel):
 
     message: str
     session_id: Optional[str] = None
+    model: Optional[str] = None
 
 
 @router.post("/chat")
@@ -61,14 +62,25 @@ def chat(request: ChatRequest):
             memory_store.save_message(session_id, "assistant", response)
             return {"response": response, "intent": intent.action, "result": result, "session_id": session_id}
 
-        response = engine.generate(
+        # الموديل اللي المستخدم اختاره في الواجهة، وإلا النشط في الإعدادات
+        try:
+            from core.providers import chat_providers
 
-            "ollama",
+            active = chat_providers.get_active() or {}
+        except Exception:
+            active = {}
+        provider_id = active.get("provider") or "ollama"
+        model_id = (request.model or "").strip() or active.get("model") or "qwen2.5:7b"
+        if provider_id == "ollama":
+            response = engine.generate("ollama", history_prompt, model_id)
+        else:
+            from core.providers.provider_manager import ProviderManager
 
-            history_prompt,
-
-            "qwen2.5:7b"
-        )
+            manager = ProviderManager()
+            provider = manager.providers.get(provider_id)
+            if provider is None:
+                raise RuntimeError(f"المزود النشط مش معروف: {provider_id}")
+            response = provider.generate(history_prompt, model=model_id)
 
         memory_store.save_message(session_id, "assistant", response)
         return {

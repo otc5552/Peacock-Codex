@@ -6,7 +6,8 @@ from datetime import datetime
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPlainTextEdit,
                              QPushButton, QLabel, QFileDialog, QMessageBox,
                              QTextEdit, QSplitter)
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import Qt, QThread, QUrl, pyqtSignal
+from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtGui import QFont, QColor, QSyntaxHighlighter, QTextCharFormat
 from ui.styles import Theme
 from core.tools import Tools
@@ -37,6 +38,26 @@ class PythonHighlighter(QSyntaxHighlighter):
             for m in re.finditer(p, text):
                 self.setFormat(m.start(), m.end()-m.start(), f)
 
+class _RunWorker(QThread):
+    finished_run = pyqtSignal(int, str, str)
+
+    def __init__(self, tmp_path, cwd, parent=None):
+        super().__init__(parent)
+        self.tmp_path = tmp_path
+        self.cwd = cwd
+
+    def run(self):
+        try:
+            result = subprocess.run(
+                [sys.executable, self.tmp_path],
+                capture_output=True, text=True, timeout=30, cwd=self.cwd)
+            self.finished_run.emit(result.returncode, result.stdout or "", result.stderr or "")
+        except subprocess.TimeoutExpired:
+            self.finished_run.emit(-1, "", "انتهى وقت التشغيل (30 ثانية)")
+        except Exception as exc:
+            self.finished_run.emit(-1, "", f"خطأ: {exc}")
+
+
 # ========== محرر الأكواد ==========
 class CodeEditorTab(QWidget):
     code_saved = pyqtSignal(str, str)  # path, content
@@ -44,6 +65,8 @@ class CodeEditorTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current_file = None
+        self._run_worker = None
+        self._buttons = {}
         self.setup_ui()
     
     def setup_ui(self):
@@ -90,6 +113,7 @@ class CodeEditorTab(QWidget):
                 }}
             """)
             btn.clicked.connect(func)
+            self._buttons[text] = btn
             toolbar.addWidget(btn)
         
         layout.addLayout(toolbar)
@@ -132,9 +156,10 @@ class CodeEditorTab(QWidget):
         layout.addWidget(splitter, 1)
     
     def set_code(self, code):
-        """تحميل الكود من الشات"""
+        """تحميل الكود من الشات: ملف جديد، فالحفظ ما يكتبش فوق ملف قديم مفتوح."""
         self.editor.setPlainText(code)
-        self.file_label.setText("كود من Peacock Codex")
+        self.current_file = None
+        self.file_label.setText("كود من Peacock Codex (غير محفوظ)")
     
     def open_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "فتح ملف", "", "Python (*.py);;HTML (*.html);;جميع الملفات (*)")
@@ -203,26 +228,29 @@ class CodeEditorTab(QWidget):
         
         self.output.clear()
         self.output.append(f"جاري التشغيل...\n{'='*50}")
-        
-        try:
-            if is_html:
-                os.startfile(tmp_path)
-                self.output.append("تم فتح الملف في المتصفح")
-            else:
-                result = subprocess.run(
-                    [sys.executable, tmp_path],
-                    capture_output=True, text=True, timeout=30,
-                    cwd=Tools.PROJECTS_DIR
-                )
-                if result.stdout:
-                    self.output.append("المخرجات:")
-                    self.output.append(result.stdout)
-                if result.stderr:
-                    self.output.append("أخطاء:")
-                    self.output.append(result.stderr)
-                if not result.stdout and not result.stderr:
-                    self.output.append("تم التنفيذ بنجاح (لا يوجد مخرجات)")
-        except subprocess.TimeoutExpired:
-            self.output.append("انتهى وقت التشغيل (30 ثانية)")
-        except Exception as e:
-            self.output.append(f"خطأ: {str(e)}")
+
+        if is_html:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(tmp_path))
+            self.output.append("تم فتح الملف في المتصفح")
+            return
+        if self._run_worker is not None and self._run_worker.isRunning():
+            self.output.append("في تشغيل شغال بالفعل")
+            return
+        # التشغيل في خيط منفصل عشان الواجهة ما تتجمدش لحد 30 ثانية
+        self._buttons["تشغيل"].setEnabled(False)
+        self._run_worker = _RunWorker(tmp_path, Tools.PROJECTS_DIR, self)
+        self._run_worker.finished_run.connect(self._run_finished)
+        self._run_worker.start()
+
+    def _run_finished(self, returncode, stdout, stderr):
+        self._buttons["تشغيل"].setEnabled(True)
+        if stdout:
+            self.output.append("المخرجات:")
+            self.output.append(stdout)
+        if stderr:
+            self.output.append("أخطاء:")
+            self.output.append(stderr)
+        if returncode == 0 and not stdout and not stderr:
+            self.output.append("تم التنفيذ بنجاح (لا يوجد مخرجات)")
+        elif returncode != 0:
+            self.output.append(f"التشغيل فشل (exit code {returncode})")

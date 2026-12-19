@@ -1,19 +1,41 @@
+import os
 import sys
 import traceback
+from datetime import datetime
 from pathlib import Path
 
 
-LOG_FILE = Path(__file__).resolve().parent / "log.txt"
+def _log_file() -> Path:
+    home = Path(os.environ.get("PEACOCK_HOME") or Path.home() / ".peacock-codex").expanduser()
+    return home / "logs" / "peacock-codex.log"
 
 
 def log_error(exc: BaseException) -> None:
-    LOG_FILE.write_text(
-        "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
-        encoding="utf-8",
-    )
+    # سجل بيتراكم في مجلد بيانات المستخدم، مش ملف بيتكتب فوقه جنب التطبيق
+    try:
+        target = _log_file()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(f"\n[{datetime.now().isoformat(timespec='seconds')}]\n")
+            handle.write("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
+    except OSError:
+        pass
 
 
 def main():
+    if "--selfcheck" in sys.argv:
+        # فحص المثبّت: من غير واجهة، وكود الخروج بيقول النتيجة
+        try:
+            from core.automation import selfcheck
+
+            results = selfcheck.run()
+            for line in selfcheck.report_lines(results):
+                print(line)
+            return 0 if all(item["ok"] for item in results) else 1
+        except Exception as exc:
+            log_error(exc)
+            print(f"selfcheck failed: {exc}")
+            return 1
     try:
         from PyQt5.QtWidgets import QApplication
 

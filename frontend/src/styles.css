@@ -440,7 +440,8 @@ button {
   }
 
   .inspector {
-    display: none;
+    /* أدوات المستندات والمزودين تفضل متاحة على الموبايل تحت المحادثة */
+    display: block;
   }
 
   .messages,
