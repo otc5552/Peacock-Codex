@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -358,6 +359,62 @@ class UpdaterUiTests(unittest.TestCase):
             self.assertIn("v2.0.1-windows", FakeMessageBox.messages[0][2])
         finally:
             window.deleteLater()
+
+
+class DataSurvivesUpdateTests(unittest.TestCase):
+    """بيانات المستخدم لازم تعيش برة مجلد التثبيت، عشان المثبّت ما يمسحهاش."""
+
+    def test_provider_config_lives_in_user_data_dir(self):
+        from core.assistant import store
+        from core.providers import chat_providers
+
+        path = chat_providers.config_path()
+        self.assertEqual(path, store.home() / "chat_providers.json")
+        install_dir = os.path.dirname(os.path.dirname(os.path.abspath(chat_providers.__file__)))
+        self.assertFalse(str(path).startswith(install_dir))
+
+    def test_saving_providers_writes_to_user_data_dir(self):
+        from core.assistant import store
+        from core.providers import chat_providers
+
+        legacy = chat_providers.LEGACY_CONFIG_PATH
+        before = legacy.stat().st_mtime if legacy.exists() else None
+        chat_providers.set_active("openrouter", "google/gemma-4-31b-it:free")
+        saved = store.home() / "chat_providers.json"
+        self.assertTrue(saved.is_file())
+        self.assertEqual(chat_providers.get_active()["provider"], "openrouter")
+        after = legacy.stat().st_mtime if legacy.exists() else None
+        self.assertEqual(before, after, "الإعداد ما اتكتبش جوه مجلد التثبيت")
+
+    def test_projects_folder_is_in_user_data_dir(self):
+        from core.assistant import store
+        from core.tools import PROJECT_ROOT, Tools, _user_projects_dir
+
+        self.assertEqual(_user_projects_dir(), store.home() / "projects")
+        self.assertFalse(Path(Tools.PROJECTS_DIR).is_relative_to(PROJECT_ROOT / "projects"))
+
+    def test_old_config_in_the_install_dir_is_migrated(self):
+        from core.assistant import store
+        from core.providers import chat_providers
+
+        user_file = store.home() / "chat_providers.json"
+        if user_file.exists():
+            user_file.unlink()
+        legacy = chat_providers.LEGACY_CONFIG_PATH
+        original = legacy.read_text(encoding="utf-8") if legacy.exists() else None
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(json.dumps({"active": {"provider": "openrouter", "model": "m"},
+                                      "providers": {}}, ensure_ascii=False), encoding="utf-8")
+        try:
+            self.assertEqual(chat_providers.get_active()["provider"], "openrouter")
+            self.assertTrue(user_file.is_file())
+        finally:
+            if original is None:
+                legacy.unlink()
+            else:
+                legacy.write_text(original, encoding="utf-8")
+            if user_file.exists():
+                user_file.unlink()
 
 
 class ReleaseTagTests(unittest.TestCase):

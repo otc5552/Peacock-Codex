@@ -5,7 +5,7 @@ import sys
 
 
 def provider(model=None):
-    """المزود النشط من إعدادات التطبيق نفسه (data/chat_providers.json)."""
+    """المزود النشط من إعدادات التطبيق نفسه (~/.peacock-codex/chat_providers.json)."""
     from core.providers import chat_providers
     from core.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -13,7 +13,7 @@ def provider(model=None):
     provider_id = active.get("provider")
     specs = (chat_providers.provider_specs() or {}).get(provider_id)
     if not specs:
-        raise SystemExit("مفيش مزود متظبط. ظبطه من التطبيق أو من data/chat_providers.json.")
+        raise SystemExit("مفيش مزود متظبط. ظبطه من التطبيق أو من ~/.peacock-codex/chat_providers.json.")
     instance = OpenAICompatibleProvider(
         provider_id, specs.get("name", provider_id), specs.get("base_url", ""),
         specs.get("api_key_env", ""), models=specs.get("models") or [],

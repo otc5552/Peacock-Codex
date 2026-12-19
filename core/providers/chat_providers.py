@@ -1,14 +1,39 @@
 """
 إعدادات مزودي نماذج المحادثة.
 
-الاختيار الحالي وبيانات المزودين بيتحفظوا في data/chat_providers.json،
-ومفاتيح الـ API بتتقرا من متغيرات البيئة بس ومابتتحفظش في الملف.
+الاختيار الحالي وبيانات المزودين بيتحفظوا في مجلد بيانات المستخدم
+(~/.peacock-codex/chat_providers.json)، مش جوه مجلد التثبيت، عشان التحديث
+ما يمسحهمش. مفاتيح الـ API بتتقرا من متغيرات البيئة بس ومابتتحفظش في الملف.
 """
 import json
 import os
 from pathlib import Path
 
-CONFIG_PATH = Path(__file__).resolve().parents[2] / "data" / "chat_providers.json"
+# مكان الإعداد في النسخ القديمة (جوه مجلد التثبيت) — بننقله لمجلد المستخدم مرة واحدة
+LEGACY_CONFIG_PATH = Path(__file__).resolve().parents[2] / "data" / "chat_providers.json"
+
+
+def _peacock_home():
+    from core.assistant import store
+
+    return store.home()
+
+
+def config_path():
+    """مسار الإعداد في مجلد بيانات المستخدم."""
+    return _peacock_home() / "chat_providers.json"
+
+
+def _migrate_legacy(path):
+    """ينقل إعداد النسخة القديمة لمجلد المستخدم لو لسه مفيش إعداد هناك."""
+    if path.exists() or not LEGACY_CONFIG_PATH.is_file():
+        return False
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(LEGACY_CONFIG_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        return True
+    except OSError:
+        return False
 
 # القوائم دي بذرة أولية؛ زر "جلب النماذج" في الواجهة بيقرا القائمة الحقيقية من /models
 DEFAULT_PROVIDERS = {
@@ -57,10 +82,12 @@ DEFAULT_ACTIVE = {"provider": "nvidia", "model": None}
 
 
 def _read_file():
-    if not CONFIG_PATH.exists():
+    path = config_path()
+    _migrate_legacy(path)
+    if not path.exists():
         return {}
     try:
-        with open(CONFIG_PATH, "r", encoding="utf-8") as handle:
+        with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -94,10 +121,11 @@ def load_config():
 
 
 def save_config(config):
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
         json.dump(config, handle, indent=2, ensure_ascii=False)
-    return CONFIG_PATH
+    return path
 
 
 def provider_specs():

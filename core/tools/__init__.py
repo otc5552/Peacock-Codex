@@ -19,10 +19,32 @@ from core.tools.terminal_tools import run_python_file
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _user_projects_dir() -> Path:
+    """مجلد المشاريع في بيانات المستخدم، مش جوه مجلد التثبيت.
+
+    التحديث بيستبدل ملفات البرنامج، فأي شغل المستخدم لازم يكون برة المجلد ده.
+    لو فيه مشاريع قديمة في مجلد التثبيت بننقلها مرة واحدة.
+    """
+    from core.assistant import store
+
+    home = store.home() / "projects"
+    legacy = PROJECT_ROOT / "projects"
+    if not home.exists() and legacy.is_dir():
+        try:
+            shutil.copytree(legacy, home)
+        except OSError:
+            pass
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return home
+
+
 class Tools:
     """Compatibility facade expected by the PyQt UI."""
 
-    PROJECTS_DIR = str(PROJECT_ROOT / "projects")
+    PROJECTS_DIR = str(_user_projects_dir())
 
     @staticmethod
     def _ensure_projects_dir() -> Path:
