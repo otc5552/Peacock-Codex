@@ -24,8 +24,10 @@ from ui.styles import Theme
 
 
 class MainWindow(QMainWindow):
-    # إشارة عشان نتيجة فحص التحديثات توصل لخيط الواجهة، مش تتلمس من الخلفية
+    # إشارات عشان نتيجة فحص التحديثات توصل لخيط الواجهة، مش تتلمس من الخلفية
     update_available = pyqtSignal(str)
+    update_checked = pyqtSignal(str)
+    update_failed = pyqtSignal(str)
 
     def __init__(self):
         super().__init__()
@@ -46,7 +48,9 @@ class MainWindow(QMainWindow):
 
         self.setup_ui()
         self._build_tray()
-        self.update_available.connect(self._show_update_notice)
+        self.update_available.connect(self._show_update_prompt)
+        self.update_checked.connect(lambda message: self.status_bar.showMessage(message, 6000))
+        self.update_failed.connect(self._show_update_error)
         self._check_updates_async()
 
     def _apply_branding(self):
@@ -287,6 +291,8 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         check_action = menu.addAction("فحص الأتمتة على الجهاز")
         check_action.triggered.connect(self._run_selfcheck)
+        update_action = menu.addAction("التحقق من التحديثات…")
+        update_action.triggered.connect(lambda: self._check_updates_async(manual=True))
         menu.addSeparator()
         quit_action = menu.addAction("خروج")
         quit_action.triggered.connect(self._quit_app)
@@ -294,8 +300,12 @@ class MainWindow(QMainWindow):
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
 
-    def _check_updates_async(self):
-        """يسأل GitHub عن إصدار أحدث في الخلفية، ويوري إشعار لو فيه."""
+    def _check_updates_async(self, manual=False):
+        """يسأل GitHub في الخلفية عن إصدار أحدث، ويسأل المستخدم لو فيه.
+
+        manual=True معناها إنه طلبها من القائمة، فبنقول حتى لو مفيش تحديث.
+        """
+        import json
         import threading
 
         def worker():
@@ -303,22 +313,123 @@ class MainWindow(QMainWindow):
                 from core import updates
 
                 info = updates.check()
-            except Exception:
+            except Exception as exc:
+                if manual:
+                    self.update_failed.emit(f"{type(exc).__name__}: {exc}")
                 return
-            if info.get("update_available"):
+            if info.get("error"):
+                if manual:
+                    self.update_failed.emit(info["error"])
+                return
+            try:
+                updates.record_check(info)
+            except Exception:
+                pass
+            if not info.get("update_available"):
+                if manual:
+                    self.update_checked.emit(f"مفيش تحديث جديد. عندك {info.get('current')} وهو الأحدث.")
+                return
+            if manual or updates.should_prompt(info):
                 # عناصر الواجهة بتتلمس من خيط الواجهة بس
-                self.update_available.emit(str(info.get("latest") or ""))
+                try:
+                    self.update_available.emit(json.dumps(info, ensure_ascii=False))
+                except RuntimeError:
+                    # النافذة اتقفلت والتحديث لسه بيتفحص
+                    return
+            elif manual:
+                self.update_checked.emit(f"في إصدار أحدث ({info.get('latest')}).")
 
         threading.Thread(target=worker, name="peacock-update-check", daemon=True).start()
 
-    def _show_update_notice(self, latest):
-        if getattr(self, "tray", None):
-            self.tray.showMessage(
-                "في إصدار أحدث من Peacock Codex",
-                f"{latest} متاح. بياناتك محفوظة ومش هتتأثر.",
-                self.windowIcon(), 8000)
+    def _show_update_error(self, message):
+        from PyQt5.QtWidgets import QMessageBox
+
+        QMessageBox.warning(
+            self, "فحص التحديثات",
+            f"معرفتش أفحص التحديثات دلوقتي.\n{message}\n\nالتطبيق شغال عادي.")
+
+    def _show_update_prompt(self, payload):
+        """يسأل المستخدم: تحدّث دلوقتي ولا لاحقًا، ويعرض الإصدار واللي اتغير."""
+        import json
+
+        from PyQt5.QtWidgets import QMessageBox
+
+        from core import updates
+
+        try:
+            info = json.loads(payload)
+        except Exception:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("تحديث Peacock Codex")
+        box.setIcon(QMessageBox.Information)
+        box.setText(f"في إصدار أحدث: {info.get('latest')} (عندك {info.get('current')}).")
+        notes = (info.get("notes") or "").strip()
+        if notes:
+            box.setInformativeText("اللي اتغير:\n" + notes[:1200])
         else:
-            self.status_bar.showMessage(f"في إصدار أحدث متاح: {latest}")
+            box.setInformativeText("ذاكرتك وتذكيراتك وإعداداتك ومفاتيحك هتفضل زي ما هي.")
+        now_button = box.addButton("حدّث الآن", QMessageBox.AcceptRole)
+        later_button = box.addButton("لاحقًا", QMessageBox.RejectRole)
+        box.setDefaultButton(now_button)
+        box.exec_()
+        if box.clickedButton() is now_button:
+            self._run_update(info)
+        else:
+            try:
+                updates.record_decline(info)
+            except Exception:
+                pass
+            self.status_bar.showMessage(
+                "تمام. مش هنسأل تاني على الإصدار ده إلا بعد يوم أو لو نزل إصدار أحدث.", 8000)
+
+    def _run_update(self, info):
+        """ينزّل المثبّت ويتأكد منه في الخلفية، وبعدين يشغّله ويقفل التطبيق."""
+        import threading
+        import time
+
+        from PyQt5.QtWidgets import QApplication, QMessageBox, QProgressDialog
+
+        from core import updates
+
+        dialog = QProgressDialog("بننزّل التحديث…", "", 0, 100, self)
+        dialog.setWindowTitle("تحديث Peacock Codex")
+        dialog.setWindowModality(Qt.WindowModal)
+        dialog.setCancelButton(None)
+        dialog.setMinimumDuration(0)
+        dialog.setValue(0)
+        result = {}
+
+        def progress(done, total):
+            if total:
+                result["percent"] = min(100, int(done * 100 / total))
+
+        def worker():
+            try:
+                result.update(updates.update_now(info, progress=progress))
+            except Exception as exc:
+                result.update({"ok": False, "reason": f"{type(exc).__name__}: {exc}"})
+
+        thread = threading.Thread(target=worker, name="peacock-update-download", daemon=True)
+        thread.start()
+        while thread.is_alive():
+            dialog.setValue(int(result.get("percent") or 0))
+            QApplication.processEvents()
+            time.sleep(0.05)
+        dialog.close()
+
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self, "التحديث ماحصلش",
+                f"{result.get('reason') or 'حصل خطأ مش معروف'}\n\n"
+                "التطبيق زي ما هو على الإصدار الحالي، وذاكرتك وإعداداتك مش اتأثروا.")
+            return
+        QMessageBox.information(
+            self, "التحديث بدأ",
+            f"المثبّت اتنزّل واتأكد منه ({result.get('size')} بايت).\n"
+            f"التطبيق هيتقفل دلوقتي والمثبّت هيفتحه على الإصدار {result.get('version')}.\n"
+            "ذاكرتك وتذكيراتك وإعداداتك ومفاتيحك في مكانها.")
+        self._quit_app()
 
     def _running_workers(self):
         workers = []
