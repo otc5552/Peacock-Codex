@@ -39,14 +39,10 @@ class EditorTest(unittest.TestCase):
 
 class BackendModelsTest(unittest.TestCase):
     def test_models_endpoint_is_real(self):
-        from fastapi.testclient import TestClient
+        # من غير TestClient: بيحتاج httpx مش معلنة في الاعتماديات
+        from backend.model_api import models
 
-        from backend.app import app
-
-        client = TestClient(app, base_url="http://127.0.0.1")
-        response = client.get("/models")
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
+        data = models()
         self.assertIn("active", data)
         self.assertIn("providers", data)
         self.assertNotEqual(data.get("models"), ["qwen", "deepseek", "sdxl"])
