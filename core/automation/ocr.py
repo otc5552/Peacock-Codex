@@ -92,11 +92,32 @@ def _windows(path):
         stream = await file.open_async(0)
         decoder = await BitmapDecoder.create_async(stream)
         bitmap = await decoder.get_software_bitmap_async()
-        engine = OcrEngine.try_create_from_user_profile_languages()
-        if engine is None:
-            return ""
-        result = await engine.recognize_async(bitmap)
-        return "\n".join(line.text for line in result.lines)
+        # محرك لغات البروفايل بيقرا لغة الواجهة بس: لو الويندوز إنجليزي
+        # والعربي متسطّب كحزمة OCR، العربي بيطلع صفر. جرّب العربي صراحة الأول.
+        engines = []
+        try:
+            from winsdk.windows.globalization import Language
+
+            available = {lang.language_tag.lower()
+                         for lang in OcrEngine.available_recognizer_languages}
+            for tag in ("ar-SA", "ar-EG", "ar"):
+                if tag.lower() in available:
+                    engine = OcrEngine.try_create_from_language(Language(tag))
+                    if engine is not None:
+                        engines.append(engine)
+                    break
+        except Exception:
+            pass
+        profile_engine = OcrEngine.try_create_from_user_profile_languages()
+        if profile_engine is not None:
+            engines.append(profile_engine)
+        best = ""
+        for engine in engines:
+            result = await engine.recognize_async(bitmap)
+            text = "\n".join(line.text for line in result.lines)
+            if len(text) > len(best):
+                best = text
+        return best
 
     return asyncio.run(run())
 
@@ -122,7 +143,11 @@ def read_text(path, backend=None):
                 text = _windows(str(path))
             else:
                 continue
-            return {"ok": True, "text": text.strip(), "backend": name, "error": ""}
+            text = text.strip()
+            if text:
+                return {"ok": True, "text": text, "backend": name, "error": ""}
+            # نتيجة فاضية مش نجاح: كمّل للباك إند اللي بعده
+            errors.append(f"{name}: قرا صفر حروف")
         except Exception as exc:
             errors.append(f"{name}: {type(exc).__name__}: {exc}")
     return {"ok": False, "text": "", "backend": "", "error": " | ".join(errors)}
