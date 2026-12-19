@@ -47,17 +47,21 @@ def add_provider(request: ProviderRequest):
 
 @router.post("/generate-image")
 def generate_image(request: GenerationRequest):
+    options = dict(request.options or {})
+    options.pop("provider_id", None)
     return MediaGenerationService.generate_image(
         request.prompt,
         provider_id=request.provider_id,
-        **request.options,
+        **options,
     )
 
 
 @router.post("/generate-video")
 def generate_video(request: GenerationRequest):
+    options = dict(request.options or {})
+    options.pop("provider_id", None)
     return MediaGenerationService.generate_video(
         request.prompt,
         provider_id=request.provider_id,
-        **request.options,
+        **options,
     )

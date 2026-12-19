@@ -1,10 +1,11 @@
 """تاب المساعد الشخصي: محادثة، تذكيرات، ومشاريع ومهام — كله محلي."""
 import os
+import threading
 
 from PyQt5.QtCore import QThread, Qt, pyqtSignal
 from PyQt5.QtGui import QFont
-from PyQt5.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton,
-                             QTextEdit, QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
+                             QPushButton, QTextEdit, QVBoxLayout, QWidget)
 
 from core.assistant import Assistant
 from core.providers import chat_providers
@@ -30,10 +31,16 @@ class AssistantWorker(QThread):
 
 
 class AssistantTab(QWidget):
+    confirm_needed = pyqtSignal(str, str)
+
     def __init__(self):
         super().__init__()
         self.assistant = None
         self.worker = None
+        self._confirm_answer = False
+        self._confirm_answered = threading.Event()
+        self._confirm_lock = threading.Lock()
+        self.confirm_needed.connect(self._ask_confirmation)
         self._build()
         self._connect_provider()
         self.refresh_panels()
@@ -158,7 +165,7 @@ class AssistantTab(QWidget):
 
             def runner(step):
                 loop = AgentLoop(provider, model, on_event=lambda event: None, max_steps=3,
-                                 confirm=lambda name, args: True)
+                                 confirm=self._confirm_from_worker)
                 return (loop.run(step) or {}).get("final") or "تم"
 
             self.assistant = Assistant(provider=provider, model=model, runner=runner,
@@ -167,7 +174,31 @@ class AssistantTab(QWidget):
         except Exception as exc:
             self.append("النظام", f"المساعد اشتغل من غير مزود: {exc}")
 
+    def _confirm_from_worker(self, name, args):
+        """يتنادى من خيط الشغل: يعرض سؤال التأكيد في الواجهة ويستنى الرد."""
+        from core.agent.loop import AgentLoop
+
+        with self._confirm_lock:
+            self._confirm_answer = False
+            self._confirm_answered.clear()
+            self.confirm_needed.emit(name, AgentLoop._brief(args))
+            self._confirm_answered.wait(timeout=300)
+            return self._confirm_answer
+
+    def _ask_confirmation(self, name, summary):
+        answer = QMessageBox.question(
+            self,
+            "تأكيد تنفيذ",
+            f"المساعد عايز ينفذ أداة خطرة:\n{name}({summary})\n\nتوافق؟",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        self._confirm_answer = answer == QMessageBox.Yes
+        self._confirm_answered.set()
+
     def send(self):
+        if self.worker is not None and self.worker.isRunning():
+            return
         text = self.input.text().strip()
         if not text:
             return
@@ -177,11 +208,16 @@ class AssistantTab(QWidget):
         self.input.clear()
         self.append("أنت", text)
         self.send_btn.setEnabled(False)
+        self.input.setEnabled(False)
         self.worker = AssistantWorker(self.assistant, text)
         self.worker.done.connect(self.on_reply)
         self.worker.failed.connect(lambda message: self.append("خطأ", message))
-        self.worker.finished.connect(lambda: self.send_btn.setEnabled(True))
+        self.worker.finished.connect(self._worker_finished)
         self.worker.start()
+
+    def _worker_finished(self):
+        self.send_btn.setEnabled(True)
+        self.input.setEnabled(True)
 
     def on_reply(self, result):
         self.append("المساعد", result.get("reply", ""))

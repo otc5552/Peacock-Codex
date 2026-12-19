@@ -19,8 +19,9 @@ SYSTEM_PROMPT = """أنت وكيل تنفيذي جوه تطبيق Peacock Codex 
 - المسارات كلها نسبية جوه مجلد العمل، ومتستخدمش مسارات مطلقة.
 - لو محتاج معلومة حديثة من الإنترنت، استخدم web_search.
 - لو المهمة على جهاز المستخدم (فتح برنامج، ضغط، كتابة، صورة شاشة، أوامر PowerShell)
-  استخدم أدوات computer_* و run_shell. الحذف بس هو اللي بيستنى موافقة، والباقي بينفذ
-  على طول، وكل حركة بتتسجل في سجل التدقيق.
+  استخدم أدوات computer_* و run_shell. أوامر Shell برة قائمة القراءة والحذف
+  والكتابة فوق ملفات موجودة والتحكم في الجهاز بيستنوا موافقة المستخدم،
+  وكل حركة بتتسجل في سجل التدقيق.
 - لأي مهمة برمجة على مستوى مشروع أو تطبيق (أكتر من ملف، أو فيها اختبارات) استخدم build_project.
 - لأي سكربت واحد صغير (حساب، تحليل، تحويل) استخدم build_and_test، مش run_python.
   الأدوات دي بتشغّل الكود فعلاً وتصلح الأخطاء وتعيد لحد ما ينجح، فمتقولش إن الشغل تم
@@ -100,8 +101,10 @@ class AgentLoop:
 
                 self._emit(steps, "tool", f"{name}({self._brief(args)})")
 
-                if agent_tools.is_dangerous(name):
+                if agent_tools.needs_confirmation(name, args):
                     approved = bool(self.confirm(name, args))
+                    if approved and name in ("run_shell", "computer_action"):
+                        args = {**args, "_approved": True}
                     if not approved:
                         result = "المستخدم رفض تنفيذ الأداة دي."
                         self._emit(steps, "denied", f"{name}: اترفضت")

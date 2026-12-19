@@ -2,7 +2,7 @@
 جلسة تحكم في الجهاز: الوكيل يبص على الشاشة، يقرر الخطوة الجاية، ينفذها،
 ويعيد لحد ما المهمة تخلص — وكل خطوة بتظهر في المسار وبتتسجل في سجل التدقيق.
 
-الحذف بس هو اللي بيستنى موافقة؛ باقي الخطوات بتشتغل لوحدها.
+أوامر Shell برة قائمة القراءة والحذف بيستنوا موافقة؛ باقي الخطوات بتشتغل لوحدها.
 """
 import base64
 import json
@@ -124,7 +124,8 @@ class ComputerSession:
                     return {"ok": False, "note": "خطوة حذف اتوقفت لحد موافقة المستخدم.",
                             "steps": steps}
 
-            ok, message = self._execute(name, action)
+            ok, message = self._execute(
+                name, action, approved=(verdict["risk"] == "confirm"))
             policy.log(name, action, risk=verdict["risk"],
                        decision="approved" if verdict["risk"] == "confirm" else "auto",
                        ok=ok, output=message)
@@ -179,7 +180,7 @@ class ComputerSession:
         return _parse_action((response.get("message") or {}).get("content"))
 
     # ── التنفيذ ──────────────────────────────────────────────────────────────
-    def _execute(self, name, action):
+    def _execute(self, name, action, approved=False):
         try:
             if name in ("click", "double_click"):
                 clicks = 2 if name == "double_click" else 1
@@ -198,7 +199,7 @@ class ComputerSession:
                 result = apps.open_app(action.get("command") or action.get("text", ""))
                 return True, f"فتحت: {result['command']} (pid {result['pid']})"
             if name == "shell":
-                result = shell.run(action.get("command", ""))
+                result = shell.run(action.get("command", ""), approved=approved)
                 return bool(result["ok"]), f"أمر: {action.get('command', '')}\n{result['output'][:600]}"
             if name == "wait":
                 seconds = float(action.get("seconds") or 1)
