@@ -3,7 +3,7 @@
 القلب الذكي للمشروع - Orchestrator System
 """
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 
 def _enable_utf8_output():

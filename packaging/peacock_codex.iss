@@ -1,6 +1,6 @@
 ﻿; مثبّت ويندوز لـ Peacock Codex V2 — Inno Setup
 #define AppName "Peacock Codex"
-#define AppVersion "2.0.0"
+#define AppVersion "2.0.1"
 #define AppPublisher "Peacock Codex"
 #define AppExe "PeacockCodex.exe"
 #define CliExe "peacock.exe"

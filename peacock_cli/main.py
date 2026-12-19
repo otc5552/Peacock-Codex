@@ -14,7 +14,7 @@ EXIT_BLOCKED = 3
 EXIT_MODEL = 4
 
 # لازم يفضل متطابق مع core.__version__ (فيه اختبار بيتأكد من ده)
-CLI_VERSION = "2.0.0"
+CLI_VERSION = "2.0.1"
 
 
 def _configure_output():
@@ -43,6 +43,8 @@ EPILOG = """أمثلة:
   peacock ui                                      # واجهة كاملة باللوجو
   peacock chat
   peacock config show --json
+  peacock update                       # يفحص لو فيه إصدار أحدث
+  peacock update --install             # ينزّل المثبّت ويثبّت ويحافظ على بياناتك
 """
 
 
@@ -161,6 +163,11 @@ def build_parser():
     config.add_argument("action", choices=["show", "providers", "update"])
     config.add_argument("--json", action="store_true")
 
+    # update
+    upd = sub.add_parser("update", help="فحص التحديثات، ومع --install ينزّل ويثبّت")
+    upd.add_argument("--install", action="store_true", help="نزّل المثبّت واتأكد منه وشغّله")
+    upd.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -177,6 +184,7 @@ HANDLERS = {
     "chat": ("peacock_cli.commands.chat", "run"),
     "ui": ("peacock_cli.commands.ui_cmd", "run"),
     "config": ("peacock_cli.commands.config_cmd", "run"),
+    "update": ("peacock_cli.commands.config_cmd", "run_update"),
 }
 
 

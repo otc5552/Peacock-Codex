@@ -43,14 +43,74 @@ def run(args):
         return 0
 
     if args.action == "update":
-        info = updates.check()
-        if args.json:
+        return _update(args)
+
+    return fail(f"عملية إعداد مش معروفة: {args.action}", code=2, as_json=args.json)
+
+
+def _update(args):
+    """يفحص التحديث، ومع --install ينزّل ويتأكد منه ويشغّل المثبّت."""
+    from core import updates
+
+    install = bool(getattr(args, "install", False))
+    info = updates.check()
+    as_json = getattr(args, "json", False)
+    if info["error"]:
+        return fail(info["error"], code=1, as_json=as_json)
+
+    if not install:
+        if as_json:
             return emit(info, as_json=True)
-        if info["error"]:
-            return fail(info["error"], code=1)
         print(f"الحالي: {info['current']} | الأحدث: {info['latest']} | تحديث متاح: {'نعم' if info['update_available'] else 'لا'}")
         if info["download_url"]:
             print(info["download_url"])
+        if info["update_available"]:
+            print("للتنزيل والتثبيت: peacock update --install")
         return 0
 
-    return fail(f"عملية إعداد مش معروفة: {args.action}", code=2, as_json=args.json)
+    if not info["update_available"]:
+        if as_json:
+            return emit({"ok": True, "installed": False, "current": info["current"], "reason": "مفيش إصدار أحدث"}, as_json=True)
+        print(f"مفيش تحديث: عندك {info['current']} وهو الأحدث.")
+        return 0
+
+    def progress(done, total):
+        if total and not as_json:
+            print(f"\rبننزّل: {int(done * 100 / total)}%", end="", flush=True)
+
+    result = updates.update_now(info, progress=progress)
+    if not as_json:
+        print()
+    if not result.get("ok"):
+        if result.get("downloaded"):
+            # الملف نزل واتأكد منه، بس مفيش مثبّت للنظام ده
+            if as_json:
+                return emit({"ok": True, "downloaded": True, "installed": False,
+                             "file": result.get("path"), "size": result.get("size"),
+                             "reason": result.get("reason")}, as_json=True)
+            print(f"اتنزّل واتأكد منه: {result.get('path')} ({result.get('size')} بايت)")
+            print(result.get("reason"))
+            return 0
+        if as_json:
+            return emit({"ok": False, "reason": result.get("reason"), "current": info["current"]}, as_json=True)
+        print(f"التحديث ماحصلش: {result.get('reason')}")
+        print(f"التطبيق زي ما هو على {info['current']}.")
+        return 1
+    payload = {
+        "ok": True, "installed": True, "from": info["current"], "to": result.get("version"),
+        "file": result.get("path"), "size": result.get("size"), "command": result.get("command"),
+    }
+    if as_json:
+        return emit(payload, as_json=True)
+    print(f"اتنزّل واتأكد منه: {result.get('path')} ({result.get('size')} بايت)")
+    if result.get("command"):
+        print(f"المثبّت اتشغّل. التطبيق هيتقفل ويتفتح على {result.get('version')}.")
+        print("ذاكرتك وتذكيراتك وإعداداتك ومفاتيحك مش هتتأثر.")
+    else:
+        print("التثبيت التلقائي على ويندوز بس، لكن الملف نزل واتأكد من حجمه وبصمته.")
+    return 0
+
+
+def run_update(args):
+    """أمر peacock update."""
+    return _update(args)
